@@ -2,17 +2,12 @@ const $ = (selector) => document.querySelector(selector);
 const messagesEl = $("#messages");
 const welcomeEl = $("#welcome");
 const promptBox = $("#prompt");
-const STORAGE_KEY = "cheezyt.chat.v1";
 let mode = "chat";
 let history = [];
-
-function saveHistory() {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(history.slice(-40)));
-  } catch {
-    // Private browsing or storage limits should not break chat.
-  }
-}
+let conversationId = null;
+let csrfToken = null;
+let authMode = "login";
+let signedInUser = null;
 
 function addMessage(role, text) {
   const el = document.createElement("div");
@@ -23,21 +18,131 @@ function addMessage(role, text) {
   return el;
 }
 
-function restoreHistory() {
+async function api(url, options = {}) {
+  const headers = {...(options.headers || {})};
+  if (options.body && !headers["Content-Type"]) headers["Content-Type"] = "application/json";
+  if (csrfToken && options.method && options.method !== "GET") headers["X-CSRF-Token"] = csrfToken;
+  const response = await fetch(url, {...options, headers, credentials:"same-origin"});
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.detail || "Request failed (" + response.status + ")");
+  return data;
+}
+
+async function refreshCsrf() {
+  const data = await api("/api/auth/csrf");
+  csrfToken = data.csrf_token;
+}
+
+function showAuth(show) {
+  $("#auth-screen").classList.toggle("hidden", !show);
+  $(".app").classList.toggle("app-locked", show);
+}
+
+function setAuthMode(next) {
+  authMode = next;
+  $("#auth-title").textContent = next === "login" ? "Welcome back" : "Create your account";
+  $("#auth-submit").textContent = next === "login" ? "Sign in" : "Create account";
+  $("#auth-toggle").textContent = next === "login" ? "Create a new account" : "I already have an account";
+  $("#auth-password").autocomplete = next === "login" ? "current-password" : "new-password";
+  $("#auth-error").textContent = "";
+}
+
+$("#auth-toggle").addEventListener("click", () => setAuthMode(authMode === "login" ? "register" : "login"));
+
+$("#auth-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const button = $("#auth-submit");
+  button.disabled = true;
+  $("#auth-error").textContent = "";
   try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
-    if (!Array.isArray(saved)) return;
-    history = saved.filter((m) =>
-      m && (m.role === "user" || m.role === "assistant") &&
-      typeof m.content === "string"
-    ).slice(-40);
-    if (history.length) {
-      welcomeEl.classList.add("hidden");
-      history.forEach((m) => addMessage(m.role, m.content));
-    }
-  } catch {
-    history = [];
+    const endpoint = authMode === "login" ? "/api/auth/login" : "/api/auth/register";
+    const data = await api(endpoint, {method:"POST", body:JSON.stringify({
+      username:$("#auth-username").value.trim(),
+      password:$("#auth-password").value
+    })});
+    csrfToken = data.csrf_token;
+    signedInUser = data.user;
+    $("#auth-password").value = "";
+    await enterWorkspace();
+  } catch (error) {
+    $("#auth-error").textContent = error.message;
+  } finally {
+    button.disabled = false;
   }
+});
+
+async function enterWorkspace() {
+  showAuth(false);
+  $("#account-name").textContent = "@" + signedInUser.username;
+  await refreshConversations();
+  if (!conversationId) startNewChat(false);
+}
+
+async function initialize() {
+  try {
+    await refreshCsrf();
+    const data = await api("/api/auth/me");
+    if (data.user) {
+      signedInUser = data.user;
+      await enterWorkspace();
+    } else {
+      showAuth(true);
+    }
+  } catch (error) {
+    showAuth(true);
+    $("#auth-error").textContent = "Couldn't reach the CheezyT server. " + error.message;
+  }
+}
+
+async function refreshConversations() {
+  const data = await api("/api/conversations");
+  const list = $("#conversation-list");
+  list.replaceChildren();
+  data.conversations.forEach((item) => {
+    const row = document.createElement("div");
+    row.className = "conversation-row";
+    const open = document.createElement("button");
+    open.className = "conversation-open";
+    open.textContent = item.title || "New chat";
+    open.title = item.title || "New chat";
+    open.addEventListener("click", () => loadConversation(item.id));
+    const remove = document.createElement("button");
+    remove.className = "conversation-delete";
+    remove.textContent = "×";
+    remove.setAttribute("aria-label", "Delete conversation");
+    remove.addEventListener("click", async () => {
+      if (!confirm("Delete this conversation permanently?")) return;
+      try {
+        await api("/api/conversations/" + encodeURIComponent(item.id), {method:"DELETE"});
+        if (conversationId === item.id) startNewChat(false);
+        await refreshConversations();
+      } catch (error) { alert(error.message); }
+    });
+    row.append(open, remove);
+    list.append(row);
+  });
+}
+
+function startNewChat(focus = true) {
+  conversationId = null;
+  history = [];
+  messagesEl.replaceChildren();
+  welcomeEl.classList.remove("hidden");
+  setMode("chat");
+  if (focus) promptBox.focus();
+  $("#sidebar").classList.remove("open");
+}
+
+async function loadConversation(id) {
+  try {
+    const data = await api("/api/conversations/" + encodeURIComponent(id));
+    conversationId = data.id;
+    history = data.messages || [];
+    messagesEl.replaceChildren();
+    welcomeEl.classList.toggle("hidden", history.length > 0);
+    history.forEach((message) => addMessage(message.role, message.content));
+    $("#sidebar").classList.remove("open");
+  } catch (error) { alert(error.message); }
 }
 
 function setMode(next) {
@@ -47,22 +152,13 @@ function setMode(next) {
   $("#mcp-view").classList.toggle("hidden", mode !== "mcp");
   document.querySelectorAll(".nav").forEach((b) => b.classList.toggle("active", b.dataset.mode === mode));
   $("#sidebar").classList.remove("open");
-  promptBox.placeholder = mode === "code"
-    ? "Describe the code you want to build or fix..."
-    : mode === "study"
-      ? "What topic or homework question are you working on?"
-      : "Message CheezyT...";
+  promptBox.placeholder = mode === "code" ? "Describe the code you want to build or fix..." :
+    mode === "study" ? "What topic or homework question are you working on?" : "Message CheezyT...";
 }
 
 document.querySelectorAll(".nav").forEach((b) => b.addEventListener("click", () => setMode(b.dataset.mode)));
 $("#menu").addEventListener("click", () => $("#sidebar").classList.toggle("open"));
-$("#new-chat").addEventListener("click", () => {
-  messagesEl.replaceChildren();
-  history = [];
-  saveHistory();
-  welcomeEl.classList.remove("hidden");
-  setMode("chat");
-});
+$("#new-chat").addEventListener("click", () => startNewChat());
 document.querySelectorAll("[data-prompt]").forEach((b) => b.addEventListener("click", () => {
   promptBox.value = b.dataset.prompt;
   promptBox.focus();
@@ -72,66 +168,94 @@ promptBox.addEventListener("input", () => {
   promptBox.style.height = Math.min(promptBox.scrollHeight, 160) + "px";
 });
 
+$("#logout").addEventListener("click", async () => {
+  try {
+    await api("/api/auth/logout", {method:"POST", body:"{}"});
+    signedInUser = null;
+    conversationId = null;
+    history = [];
+    await refreshCsrf();
+    setAuthMode("login");
+    showAuth(true);
+  } catch (error) { alert(error.message); }
+});
+
 $("#composer").addEventListener("submit", async (event) => {
   event.preventDefault();
   const text = promptBox.value.trim();
-  if (!text || mode === "mcp") return;
+  if (!text || mode === "mcp" || !signedInUser) return;
   welcomeEl.classList.add("hidden");
   promptBox.value = "";
   promptBox.style.height = "auto";
   addMessage("user", text);
   history.push({role:"user", content:text});
-  saveHistory();
-
   const waiting = addMessage("assistant", "Thinking…");
   $("#send").disabled = true;
   try {
-    const response = await fetch("/api/chat", {
-      method: "POST",
-      headers: {"Content-Type":"application/json"},
-      body: JSON.stringify({messages:history, mode})
-    });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.detail || "Request failed");
+    const data = await api("/api/chat", {method:"POST", body:JSON.stringify({
+      messages:history, mode, conversation_id:conversationId
+    })});
+    conversationId = data.conversation_id;
     waiting.textContent = data.reply || "The AI returned an empty response.";
     history.push({role:"assistant", content:waiting.textContent});
-    saveHistory();
+    await refreshConversations();
   } catch (error) {
-    waiting.textContent = "I couldn't reach the CheezyT AI backend. " + error.message +
-      "\n\nCheck that the service is deployed and its AI provider settings are correct.";
+    waiting.textContent = "I couldn't complete that request. " + error.message;
+    if (error.message.includes("Sign in") || error.message.includes("session expired")) {
+      signedInUser = null;
+      showAuth(true);
+    }
   } finally {
     $("#send").disabled = false;
   }
 });
 
-restoreHistory();
+$("#mcp-connect-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const url = $("#mcp-url").value.trim();
+  const token = $("#mcp-token").value.trim();
+  const button = $("#mcp-connect");
+  button.disabled = true;
+  $("#mcp-status").textContent = "Connecting…";
+  try {
+    const data = await api("/api/mcp/tools", {method:"POST", body:JSON.stringify({url,bearer_token:token || null})});
+    $("#mcp-status").textContent = "Connected · " + data.tools.length + " tool(s) discovered.";
+    const root = $("#mcp-tools");
+    root.replaceChildren();
+    data.tools.forEach((tool) => {
+      const card = document.createElement("article");
+      card.className = "tool-card";
+      const title = document.createElement("h3"); title.textContent = tool.name;
+      const desc = document.createElement("p"); desc.textContent = tool.description || "No description";
+      const schema = document.createElement("pre"); schema.textContent = JSON.stringify(tool.inputSchema || {}, null, 2);
+      const args = document.createElement("textarea"); args.className = "tool-args"; args.rows = 4; args.value = "{}";
+      const run = document.createElement("button"); run.className = "primary"; run.textContent = "Review & run";
+      run.addEventListener("click", async () => {
+        let parsed;
+        try {
+          parsed = JSON.parse(args.value || "{}");
+          if (!parsed || Array.isArray(parsed) || typeof parsed !== "object") throw Error("Arguments must be a JSON object");
+        } catch (error) { $("#mcp-status").textContent = error.message; return; }
+        if (!confirm("Run " + tool.name + " on " + url + "? This may change data on that service.")) return;
+        run.disabled = true;
+        try {
+          const result = await api("/api/mcp/call", {method:"POST", body:JSON.stringify({
+            url, bearer_token:token || null, tool_name:tool.name, arguments:parsed
+          })});
+          $("#mcp-result").classList.remove("hidden");
+          $("#mcp-result").textContent = JSON.stringify(result, null, 2);
+          $("#mcp-status").textContent = result.isError ? "Tool returned an error." : "Tool completed.";
+        } catch (error) { $("#mcp-status").textContent = error.message; }
+        finally { run.disabled = false; }
+      });
+      card.append(title, desc, schema, args, run);
+      root.append(card);
+    });
+  } catch (error) { $("#mcp-status").textContent = error.message; }
+  finally { button.disabled = false; }
+});
+
+initialize();
 if ("serviceWorker" in navigator && location.protocol === "https:") {
   navigator.serviceWorker.register("/sw.js").catch(() => {});
 }
-
-$("#mcp-connect-form").addEventListener("submit", async (e) => {
- e.preventDefault();
- const url=$("#mcp-url").value.trim(), token=$("#mcp-token").value.trim(), button=$("#mcp-connect");
- button.disabled=true; $("#mcp-status").textContent="Connecting…";
- try {
-  const response=await fetch("/api/mcp/tools",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({url,bearer_token:token||null})});
-  const data=await response.json(); if(!response.ok) throw Error(data.detail||"Connection failed");
-  $("#mcp-status").textContent="Connected · "+data.tools.length+" tool(s) discovered.";
-  const root=$("#mcp-tools"); root.replaceChildren();
-  data.tools.forEach(tool=>{
-   const card=document.createElement("article");card.className="tool-card";
-   const title=document.createElement("h3");title.textContent=tool.name;
-   const desc=document.createElement("p");desc.textContent=tool.description||"No description";
-   const schema=document.createElement("pre");schema.textContent=JSON.stringify(tool.inputSchema||{},null,2);
-   const args=document.createElement("textarea");args.className="tool-args";args.rows=4;args.value="{}";
-   const run=document.createElement("button");run.className="primary";run.textContent="Review & run";
-   run.addEventListener("click",async()=>{
-    let parsed;try{parsed=JSON.parse(args.value||"{}");if(!parsed||Array.isArray(parsed)||typeof parsed!=="object")throw Error("Arguments must be a JSON object");}catch(err){$("#mcp-status").textContent=err.message;return;}
-    if(!confirm("Run "+tool.name+" on "+url+"? This may change data on that service."))return;
-    run.disabled=true;
-    try{const r=await fetch("/api/mcp/call",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({url,bearer_token:token||null,tool_name:tool.name,arguments:parsed})});const result=await r.json();if(!r.ok)throw Error(result.detail||"Tool failed");$("#mcp-result").classList.remove("hidden");$("#mcp-result").textContent=JSON.stringify(result,null,2);$("#mcp-status").textContent=result.isError?"Tool returned an error.":"Tool completed.";}catch(err){$("#mcp-status").textContent=err.message;}finally{run.disabled=false;}
-   });
-   card.append(title,desc,schema,args,run);root.append(card);
-  });
- }catch(err){$("#mcp-status").textContent=err.message;}finally{button.disabled=false;}
-});
