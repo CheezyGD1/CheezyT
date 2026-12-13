@@ -1,8 +1,11 @@
 from datetime import timedelta
 from urllib.parse import urlparse
-import ipaddress, socket
-from fastapi import APIRouter, HTTPException
+import ipaddress, socket, os
+from fastapi import APIRouter, HTTPException, Request, Depends
 from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
+from backend.db import get_db, User
+from backend.auth import csrf_check
 from mcp import ClientSession
 from mcp.client.streamable_http import streamablehttp_client
 
@@ -15,6 +18,17 @@ class ConnectBody(BaseModel):
 class CallBody(ConnectBody):
     tool_name: str = Field(min_length=1, max_length=200)
     arguments: dict = Field(default_factory=dict)
+
+def authorize(request: Request, db: Session, mutation: bool = True):
+    if mutation:
+        csrf_check(request)
+    user_id = request.session.get("user_id")
+    if not user_id or not db.get(User, user_id):
+        raise HTTPException(401, "Sign in to use MCP connections.")
+    if os.getenv("MCP_ENABLED", "false").lower() != "true":
+        raise HTTPException(503, "MCP is disabled on this deployment until an outbound network security gateway is configured.")
+    if os.getenv("MCP_EGRESS_GUARD", "false").lower() != "true":
+        raise HTTPException(503, "MCP is locked until the host has network-level outbound protections against private-network access, DNS rebinding and redirects.")
 
 def checked_url(value):
     parsed = urlparse(value)
@@ -38,12 +52,13 @@ def checked_url(value):
 def auth_headers(token):
     if not token:
         return {}
-    if "\r" in token or "\n" in token:
+    if "\\r" in token or "\\n" in token:
         raise HTTPException(400, "Invalid bearer token.")
     return {"Authorization": "Bearer " + token}
 
 @router.post("/tools")
-async def discover(body: ConnectBody):
+async def discover(body: ConnectBody, request: Request, db: Session = Depends(get_db)):
+    authorize(request, db)
     try:
         async with streamablehttp_client(checked_url(body.url), headers=auth_headers(body.bearer_token), timeout=timedelta(seconds=20), sse_read_timeout=timedelta(seconds=30)) as (read, write, _):
             async with ClientSession(read, write) as session:
@@ -56,7 +71,8 @@ async def discover(body: ConnectBody):
         raise HTTPException(502, "MCP connection failed: " + type(exc).__name__) from exc
 
 @router.post("/call")
-async def call_tool(body: CallBody):
+async def call_tool(body: CallBody, request: Request, db: Session = Depends(get_db)):
+    authorize(request, db)
     try:
         async with streamablehttp_client(checked_url(body.url), headers=auth_headers(body.bearer_token), timeout=timedelta(seconds=20), sse_read_timeout=timedelta(seconds=60)) as (read, write, _):
             async with ClientSession(read, write) as session:
