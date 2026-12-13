@@ -1,0 +1,1 @@
+const CACHE="cheezyt-v1";self.addEventListener("install",e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(["/","/styles.css","/app.js","/manifest.webmanifest"]))));self.addEventListener("fetch",e=>{if(e.request.method!=="GET"||new URL(e.request.url).pathname.startsWith("/api/"))return;e.respondWith(caches.match(e.request).then(cached=>cached||fetch(e.request)))})
