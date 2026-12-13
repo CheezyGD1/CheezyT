@@ -1,5 +1,6 @@
 import os
 import secrets
+from dotenv import load_dotenv
 from pathlib import Path
 from datetime import datetime, timezone
 from uuid import uuid4
@@ -16,6 +17,7 @@ from backend.auth import router as auth_router, csrf_check
 from backend.mcp_routes import router as mcp_router
 
 ROOT = Path(__file__).resolve().parent.parent
+load_dotenv(ROOT / ".env")
 production = bool(os.getenv("RENDER") or os.getenv("RAILWAY_ENVIRONMENT") or os.getenv("FLY_APP_NAME"))
 session_secret = os.getenv("SESSION_SECRET")
 if production and not session_secret:
