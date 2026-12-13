@@ -13,6 +13,7 @@ from sqlalchemy import select, desc
 from sqlalchemy.orm import Session
 from backend.db import get_db, User, Conversation, Message
 from backend.auth import router as auth_router, csrf_check
+from backend.mcp_routes import router as mcp_router
 
 ROOT = Path(__file__).resolve().parent.parent
 production = bool(os.getenv("RENDER") or os.getenv("RAILWAY_ENVIRONMENT") or os.getenv("FLY_APP_NAME"))
@@ -39,6 +40,7 @@ app.add_middleware(
     allow_headers=["Content-Type", "X-CSRF-Token"],
 )
 app.include_router(auth_router)
+app.include_router(mcp_router)
 
 class ChatMessage(BaseModel):
     role: str
