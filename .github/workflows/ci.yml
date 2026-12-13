@@ -39,6 +39,6 @@ jobs:
           print("FastAPI import and route checks passed.")
           PY
       - name: Run authentication and account-isolation tests
-        run: pytest -q
+        run: PYTHONPATH=. pytest -q
       - name: Check frontend JavaScript syntax
         run: node --check app.js
