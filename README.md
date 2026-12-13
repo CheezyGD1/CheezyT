@@ -1,35 +1,68 @@
 # CheezyT AI
 
-Mobile-friendly AI workspace for chat, coding, homework and remote MCP tools.
+CheezyT is a mobile-friendly AI workspace for chat, coding, homework and manually approved MCP tools.
 
-## Features
-- Responsive dark-purple interface; chat, coding and homework modes.
-- OpenAI-compatible provider configuration and free local Ollama mode.
-- Browser-local conversation history.
-- Remote MCP Streamable HTTP tool discovery and manually confirmed tool calls.
-- PWA metadata for iPhone Home Screen installation.
+## Current features
+- Responsive dark-purple web app that can be installed from Safari on iPhone.
+- Chat, coding and homework modes using an OpenAI-compatible AI provider.
+- Username/password accounts with Argon2 password hashing and signed, HttpOnly session cookies.
+- Server-side conversation storage and per-account conversation isolation.
+- Conversation history follows the account across devices when the same hosted database is configured.
+- CSRF token checks, same-site session cookies, login/register throttling and private server-side API keys.
+- MCP tool discovery and manually confirmed tool calls; MCP is disabled by default until the host has a network egress security gateway.
 
-## AI costs
-Ollama is free software but must run on a computer/server with the model installed; it does not run inside an iPhone browser. For phone-only cloud use, configure a hosted OpenAI-compatible provider. Some providers offer limited free quotas. Set AI_PROVIDER, AI_BASE_URL, AI_MODEL and AI_API_KEY as private environment variables. Never commit API keys.
+## Important setup and costs
+The CheezyT app code is free. AI responses are not necessarily free:
+- Ollama is free software but needs a separate computer/server with the model installed; it does not run inside an iPhone browser.
+- Phone-only cloud use requires a hosted OpenAI-compatible provider and its API key. Providers may have limited free quotas or charge per use.
+- The web service and database provider may have free tiers, sleep limits, storage limits or paid requirements. No unlimited free hosting or AI API is promised.
 
-## Deploy
-Use Render → New → Blueprint → CheezyGD1/CheezyT. Configure private AI environment variables, deploy, then open the service URL in Safari → Share → Add to Home Screen. Free hosts may sleep or have limits. Code changes do not deploy the service automatically.
+Never put provider API keys in frontend files or commit them to GitHub. Set them only in the hosting provider's private environment settings.
 
-## MCP
-Open MCP Connections, enter a public HTTPS Streamable HTTP endpoint and optional bearer token, then connect. Review tool descriptions and input schemas, enter JSON arguments, and confirm each action. Tokens are sent only for the current request and are not saved by the browser. Private/local IPs and non-HTTPS endpoints are rejected. Only connect to trusted servers. Tools are manually invoked, not automatically selected by chat.
+## Local development
+Requires Python 3.11+ and a computer. Ollama is optional.
 
-## Not yet included
-Accounts and cross-device cloud sync are not implemented. Conversation history remains in the current browser. A safe multi-user service needs durable database hosting, authentication, account recovery, rate limits, backups and per-user data isolation. Do not treat this starter as production-ready.
-
-## Local Ollama
-Requires Python 3.10+, a computer, and Ollama:
 ~~~bash
-ollama pull qwen2.5:3b
-ollama serve
+python -m venv .venv
+# Windows:
+.venv\\Scripts\\activate
+# macOS/Linux:
+source .venv/bin/activate
 pip install -r backend/requirements.txt
-AI_PROVIDER=ollama AI_BASE_URL=http://127.0.0.1:11434/v1 AI_MODEL=qwen2.5:3b uvicorn backend.app:app --host 127.0.0.1 --port 8000
 ~~~
-Open http://127.0.0.1:8000.
 
-## Production security
-Add durable database, account authentication, per-user isolation, backups, rate limiting and monitoring. Enforce network egress controls against DNS rebinding and redirect-based SSRF for MCP before public multi-user deployment.
+Copy `.env.example` to `.env` and set a long random `SESSION_SECRET`. Install/run Ollama and pull `qwen2.5:3b`, or configure a hosted OpenAI-compatible provider. Then start:
+
+~~~bash
+uvicorn backend.app:app --host 127.0.0.1 --port 8000
+~~~
+
+Open http://127.0.0.1:8000. The local SQLite database is created automatically.
+
+## Accounts and cloud conversations
+Create an account with a username (3–24 letters, numbers or underscores) and a password of at least 10 characters. Passwords are hashed with Argon2. Sessions use signed HttpOnly cookies, SameSite=Strict, and CSRF checks. Conversations are stored server-side and filtered by the signed-in account.
+
+There is currently no email collection, email verification, password reset or account recovery. If a user loses their password, the account cannot currently be recovered. Do not reuse a password from another service. A production launch should add a carefully designed recovery process before onboarding real users.
+
+For cross-device sync, configure the same durable PostgreSQL `DATABASE_URL` on the deployed service. SQLite is suitable for local development, not multi-instance hosting. Use a managed database with backups and persistent storage. Do not deploy with a missing or ephemeral database URL if you need durable conversations.
+
+## Render deployment
+The repository includes `render.yaml` as a deployment blueprint:
+1. In Render, create a new Blueprint from the GitHub repository.
+2. Configure `AI_BASE_URL`, `AI_MODEL`, and `AI_API_KEY` in the service's private environment settings.
+3. Configure `DATABASE_URL` to a durable PostgreSQL database URL. The database provider may charge; check its current plan before creating it.
+4. `SESSION_SECRET` is generated by the blueprint. Keep `COOKIE_SECURE=true`.
+5. Deploy, wait for `/api/health` to report healthy, and open the service URL in Safari.
+6. On iPhone, use Share → Add to Home Screen.
+
+I cannot deploy the service without access to your hosting account and its database/provider configuration. GitHub code changes alone do not make the app live.
+
+## MCP security
+MCP connections are disabled by default. The URL validation in the app is only a secondary check, not a complete SSRF defense. Do not enable MCP on a public service unless the hosting environment has a real outbound network security gateway that blocks private/loopback/link-local/metadata networks after DNS resolution, prevents DNS rebinding and validates redirect destinations. Only then set `MCP_ENABLED=true` and `MCP_EGRESS_GUARD=true`. These flags are an operator assertion, not a substitute for the gateway itself.
+
+MCP requires a trusted public HTTPS Streamable HTTP server. Each tool call is manually reviewed and confirmed. Do not paste tokens for servers you do not trust.
+
+## CI and production readiness
+GitHub Actions validates Python compilation, app import/API route registration and frontend JavaScript syntax. These checks do not replace real deployment, database migration, provider, browser or MCP end-to-end tests.
+
+Before a public launch, add database migrations, backup/restore drills, robust distributed rate limiting, monitoring/alerts, abuse controls, a recovery flow and a formal security review. The current in-process login throttling is per worker and resets on restart; it is a baseline, not production-grade distributed rate limiting.
