@@ -1,31 +1,77 @@
 import os
+import secrets
 from pathlib import Path
-from typing import Literal
-from fastapi import FastAPI, HTTPException
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
-from openai import AsyncOpenAI
-from pydantic import BaseModel, Field, field_validator
+from dotenv import load_dotenv
 
 ROOT = Path(__file__).resolve().parent.parent
-app = FastAPI(title="CheezyT API", version="0.2.0")
+load_dotenv(ROOT / ".env")
+
+from datetime import datetime, timezone
+from uuid import uuid4
+from fastapi import FastAPI, HTTPException, Depends, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from starlette.middleware.sessions import SessionMiddleware
+from openai import AsyncOpenAI
+from pydantic import BaseModel, Field, field_validator
+from sqlalchemy import select, desc
+from sqlalchemy.orm import Session
+from backend.db import get_db, User, Conversation, Message
+from backend.auth import router as auth_router, csrf_check
+from backend.mcp_routes import router as mcp_router
+production = bool(os.getenv("RENDER") or os.getenv("RAILWAY_ENVIRONMENT") or os.getenv("FLY_APP_NAME"))
+session_secret = os.getenv("SESSION_SECRET")
+if production and not session_secret:
+    raise RuntimeError("SESSION_SECRET must be configured in the hosting environment.")
+session_secret = session_secret or secrets.token_urlsafe(48)
+
+app = FastAPI(title="CheezyT API", version="0.4.0")
+app.add_middleware(
+    SessionMiddleware,
+    secret_key=session_secret,
+    session_cookie="cheezyt_session",
+    max_age=60 * 60 * 24 * 14,
+    same_site="strict",
+    https_only=os.getenv("COOKIE_SECURE", "true" if production else "false").lower() == "true",
+)
 allowed_origins = [x.strip() for x in os.getenv("CORS_ORIGINS", "").split(",") if x.strip()]
-app.add_middleware(CORSMiddleware, allow_origins=allowed_origins, allow_methods=["GET", "POST"], allow_headers=["Content-Type"])
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=allowed_origins,
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "DELETE"],
+    allow_headers=["Content-Type", "X-CSRF-Token"],
+)
+app.include_router(auth_router)
+app.include_router(mcp_router)
 
 class ChatMessage(BaseModel):
-    role: Literal["user", "assistant"]
+    role: str
     content: str = Field(min_length=1, max_length=12000)
 
 class ChatRequest(BaseModel):
     messages: list[ChatMessage] = Field(min_length=1, max_length=40)
-    mode: Literal["chat", "code", "study"] = "chat"
+    mode: str = Field(default="chat", pattern="^(chat|code|study)$")
+    conversation_id: str | None = None
 
     @field_validator("messages")
     @classmethod
     def require_user_message(cls, messages):
         if not any(message.role == "user" for message in messages):
             raise ValueError("At least one user message is required.")
+        if any(message.role not in ("user", "assistant") for message in messages):
+            raise ValueError("Unsupported message role.")
         return messages
+
+def current_user(request: Request, db: Session):
+    user_id = request.session.get("user_id")
+    if not user_id:
+        raise HTTPException(401, "Sign in to use CheezyT.")
+    user = db.get(User, user_id)
+    if not user:
+        request.session.clear()
+        raise HTTPException(401, "Your session expired. Sign in again.")
+    return user
 
 def get_ai_client():
     provider = os.getenv("AI_PROVIDER", "ollama").lower()
@@ -44,10 +90,51 @@ def get_ai_client():
 @app.get("/api/health")
 async def health():
     provider = os.getenv("AI_PROVIDER", "ollama").lower()
-    return {"ok": True, "app": "CheezyT", "provider": provider, "ai_configured": provider == "ollama" or bool(os.getenv("AI_API_KEY"))}
+    return {"ok": True, "app": "CheezyT", "version": app.version, "provider": provider,
+            "ai_configured": provider == "ollama" or bool(os.getenv("AI_API_KEY")),
+            "database": "configured", "mcp_enabled": os.getenv("MCP_ENABLED", "false").lower() == "true"}
+
+@app.get("/api/conversations")
+async def list_conversations(request: Request, db: Session = Depends(get_db)):
+    user = current_user(request, db)
+    rows = db.scalars(select(Conversation).where(Conversation.user_id == user.id).order_by(desc(Conversation.updated_at)).limit(100)).all()
+    return {"conversations": [{"id": c.id, "title": c.title, "updated_at": c.updated_at.isoformat()} for c in rows]}
+
+@app.get("/api/conversations/{conversation_id}")
+async def read_conversation(conversation_id: str, request: Request, db: Session = Depends(get_db)):
+    user = current_user(request, db)
+    conversation = db.scalar(select(Conversation).where(Conversation.id == conversation_id, Conversation.user_id == user.id))
+    if not conversation:
+        raise HTTPException(404, "Conversation not found.")
+    return {"id": conversation.id, "title": conversation.title,
+            "messages": [{"role": m.role, "content": m.content} for m in conversation.messages]}
+
+@app.delete("/api/conversations/{conversation_id}")
+async def delete_conversation(conversation_id: str, request: Request, db: Session = Depends(get_db)):
+    csrf_check(request)
+    user = current_user(request, db)
+    conversation = db.scalar(select(Conversation).where(Conversation.id == conversation_id, Conversation.user_id == user.id))
+    if not conversation:
+        raise HTTPException(404, "Conversation not found.")
+    db.delete(conversation)
+    db.commit()
+    return {"ok": True}
 
 @app.post("/api/chat")
-async def chat(body: ChatRequest):
+async def chat(body: ChatRequest, request: Request, db: Session = Depends(get_db)):
+    csrf_check(request)
+    user = current_user(request, db)
+    latest_user = next((m for m in reversed(body.messages) if m.role == "user"), None)
+    if latest_user is None:
+        raise HTTPException(400, "A user message is required.")
+    if body.conversation_id:
+        conversation = db.scalar(select(Conversation).where(Conversation.id == body.conversation_id, Conversation.user_id == user.id))
+        if not conversation:
+            raise HTTPException(404, "Conversation not found.")
+    else:
+        conversation = Conversation(id=str(uuid4()), user_id=user.id, title=latest_user.content[:72].strip() or "New chat")
+        db.add(conversation)
+        db.flush()
     client, model = get_ai_client()
     guidance = {
         "chat": "Be a clear, friendly general-purpose assistant.",
@@ -56,14 +143,21 @@ async def chat(body: ChatRequest):
     }[body.mode]
     system = "You are CheezyT, a helpful AI assistant. Help with coding, learning, homework, planning and creative work. Be honest about uncertainty. Do not invent tool access, repository changes, or test results. " + guidance
     messages = [{"role": "system", "content": system}]
-    messages.extend(message.model_dump() for message in body.messages[-30:])
+    messages.extend({"role": m.role, "content": m.content} for m in body.messages[-30:])
     try:
         response = await client.chat.completions.create(model=model, messages=messages, temperature=0.5)
-        return {"reply": response.choices[0].message.content or ""}
+        reply = response.choices[0].message.content or ""
     except HTTPException:
+        db.rollback()
         raise
     except Exception as exc:
+        db.rollback()
         raise HTTPException(502, f"AI provider request failed ({type(exc).__name__}). Check provider settings and model name.") from exc
+    db.add(Message(conversation_id=conversation.id, role="user", content=latest_user.content))
+    db.add(Message(conversation_id=conversation.id, role="assistant", content=reply))
+    conversation.updated_at = datetime.now(timezone.utc)
+    db.commit()
+    return {"reply": reply, "conversation_id": conversation.id}
 
 @app.get("/", include_in_schema=False)
 async def home():
