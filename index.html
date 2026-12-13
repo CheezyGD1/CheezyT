@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#100b20"><meta name="description" content="CheezyT — your AI workspace for coding, learning and ideas.">
+<link rel="manifest" href="/manifest.webmanifest"><link rel="stylesheet" href="/styles.css">
+<title>CheezyT AI</title>
+</head>
+<body>
+<div class="app">
+<aside class="sidebar" id="sidebar"><div class="brand"><span class="logo">C</span><span>CheezyT</span></div><button id="new-chat" class="new-chat">＋ New chat</button><div class="side-label">WORKSPACE</div><button class="nav active" data-mode="chat">◈ Chat</button><button class="nav" data-mode="code">⌘ Coding</button><button class="nav" data-mode="study">▤ Homework</button><button class="nav" data-mode="mcp">⌁ MCP connections</button><div class="side-bottom">Your AI workspace<br><span>Free-first · Your own API key</span></div></aside>
+<main class="main"><header><button id="menu" class="icon-btn" aria-label="Menu">☰</button><div><strong id="mode-title">Chat</strong><small>CheezyT AI</small></div><span class="status"><i></i> Ready</span></header>
+<section id="chat-view" class="chat-view"><div class="welcome" id="welcome"><div class="hero-logo">C</div><p class="eyebrow">YOUR AI WORKSPACE</p><h1>What are we<br><span>building today?</span></h1><p class="sub">Ask questions, write code, learn something new, or plan your next big idea.</p><div class="suggestions"><button data-prompt="Help me build a website from scratch.">⌘ <span>Build a website</span></button><button data-prompt="Explain this homework topic step by step: ">▤ <span>Learn a topic</span></button><button data-prompt="Help me debug this code: ">⌁ <span>Debug code</span></button></div></div><div id="messages" class="messages"></div></section>
+<section id="mcp-view" class="mcp-view hidden"><div class="mcp-card"><div class="mcp-icon">⌁</div><h2>MCP connections</h2><p>Model Context Protocol lets AI apps connect to external tools and services.</p><div class="notice">MCP connection management is being built. Don't paste private tokens or passwords into this page.</div><p class="muted">The current starter includes the chat foundation. Secure MCP server management, permissions, and tool approvals are the next development step.</p></div></section>
+<footer class="composer-wrap"><form id="composer" class="composer"><textarea id="prompt" rows="1" placeholder="Message CheezyT..." maxlength="12000"></textarea><button id="send" type="submit" aria-label="Send">↑</button></form><p class="disclaimer">CheezyT can make mistakes. Check important information.</p></footer>
+</main></div><script src="/app.js" defer></script>
+</body></html>
