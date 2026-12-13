@@ -108,3 +108,30 @@ restoreHistory();
 if ("serviceWorker" in navigator && location.protocol === "https:") {
   navigator.serviceWorker.register("/sw.js").catch(() => {});
 }
+
+$("#mcp-connect-form").addEventListener("submit", async (e) => {
+ e.preventDefault();
+ const url=$("#mcp-url").value.trim(), token=$("#mcp-token").value.trim(), button=$("#mcp-connect");
+ button.disabled=true; $("#mcp-status").textContent="Connecting…";
+ try {
+  const response=await fetch("/api/mcp/tools",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({url,bearer_token:token||null})});
+  const data=await response.json(); if(!response.ok) throw Error(data.detail||"Connection failed");
+  $("#mcp-status").textContent="Connected · "+data.tools.length+" tool(s) discovered.";
+  const root=$("#mcp-tools"); root.replaceChildren();
+  data.tools.forEach(tool=>{
+   const card=document.createElement("article");card.className="tool-card";
+   const title=document.createElement("h3");title.textContent=tool.name;
+   const desc=document.createElement("p");desc.textContent=tool.description||"No description";
+   const schema=document.createElement("pre");schema.textContent=JSON.stringify(tool.inputSchema||{},null,2);
+   const args=document.createElement("textarea");args.className="tool-args";args.rows=4;args.value="{}";
+   const run=document.createElement("button");run.className="primary";run.textContent="Review & run";
+   run.addEventListener("click",async()=>{
+    let parsed;try{parsed=JSON.parse(args.value||"{}");if(!parsed||Array.isArray(parsed)||typeof parsed!=="object")throw Error("Arguments must be a JSON object");}catch(err){$("#mcp-status").textContent=err.message;return;}
+    if(!confirm("Run "+tool.name+" on "+url+"? This may change data on that service."))return;
+    run.disabled=true;
+    try{const r=await fetch("/api/mcp/call",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({url,bearer_token:token||null,tool_name:tool.name,arguments:parsed})});const result=await r.json();if(!r.ok)throw Error(result.detail||"Tool failed");$("#mcp-result").classList.remove("hidden");$("#mcp-result").textContent=JSON.stringify(result,null,2);$("#mcp-status").textContent=result.isError?"Tool returned an error.":"Tool completed.";}catch(err){$("#mcp-status").textContent=err.message;}finally{run.disabled=false;}
+   });
+   card.append(title,desc,schema,args,run);root.append(card);
+  });
+ }catch(err){$("#mcp-status").textContent=err.message;}finally{button.disabled=false;}
+});
