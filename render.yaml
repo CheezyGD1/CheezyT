@@ -7,9 +7,13 @@ services:
     startCommand: uvicorn backend.app:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /api/health
     envVars:
+      - key: AI_PROVIDER
+        value: compatible
       - key: AI_API_KEY
         sync: false
       - key: AI_BASE_URL
-        value: https://api.openai.com/v1
+        sync: false
       - key: AI_MODEL
-        value: gpt-4o-mini
+        sync: false
+      - key: CORS_ORIGINS
+        value: ""
