@@ -52,7 +52,7 @@ def checked_url(value):
 def auth_headers(token):
     if not token:
         return {}
-    if "\\r" in token or "\\n" in token:
+    if "\r" in token or "\n" in token:
         raise HTTPException(400, "Invalid bearer token.")
     return {"Authorization": "Bearer " + token}
 
