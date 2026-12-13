@@ -15,5 +15,15 @@ services:
         sync: false
       - key: AI_MODEL
         sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: COOKIE_SECURE
+        value: "true"
       - key: CORS_ORIGINS
         value: ""
+      - key: MCP_ENABLED
+        value: "false"
+      - key: MCP_EGRESS_GUARD
+        value: "false"
