@@ -3,7 +3,7 @@ from pathlib import Path
 from typing import Literal
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse
 from openai import AsyncOpenAI
 from pydantic import BaseModel, Field, field_validator
 
@@ -65,4 +65,22 @@ async def chat(body: ChatRequest):
     except Exception as exc:
         raise HTTPException(502, f"AI provider request failed ({type(exc).__name__}). Check provider settings and model name.") from exc
 
-app.mount("/", StaticFiles(directory=ROOT, html=True), name="web")
+@app.get("/", include_in_schema=False)
+async def home():
+    return FileResponse(ROOT / "index.html")
+
+@app.get("/styles.css", include_in_schema=False)
+async def styles():
+    return FileResponse(ROOT / "styles.css", media_type="text/css")
+
+@app.get("/app.js", include_in_schema=False)
+async def frontend_script():
+    return FileResponse(ROOT / "app.js", media_type="application/javascript")
+
+@app.get("/manifest.webmanifest", include_in_schema=False)
+async def manifest():
+    return FileResponse(ROOT / "manifest.webmanifest", media_type="application/manifest+json")
+
+@app.get("/sw.js", include_in_schema=False)
+async def service_worker():
+    return FileResponse(ROOT / "sw.js", media_type="application/javascript")
