@@ -1,40 +1,49 @@
 # CheezyT AI
 
-CheezyT is a mobile-friendly AI workspace starter with chat, coding and homework modes. It is designed to run as one web service so you can open it on an iPhone and add it to your Home Screen.
+CheezyT is a mobile-friendly AI workspace for chat, coding and learning. Open it on an iPhone in Safari and add it to the Home Screen.
 
-## Current features
-- Responsive purple/dark interface for phones and desktop.
+## Features in this version
+- Responsive dark-purple interface for phones and desktop.
 - Chat, coding and homework modes.
-- FastAPI backend with an OpenAI-compatible chat endpoint.
-- Render deployment blueprint.
-- PWA manifest; install from Safari using Share → Add to Home Screen.
+- FastAPI backend with provider configuration.
+- Free local AI option through Ollama.
+- PWA manifest and service-worker foundation.
+- Conversation stays in the current browser tab for now; cloud accounts and sync are not included.
 
-## Deploy from your phone
-1. Open this repository on GitHub.
-2. Go to https://render.com and sign in using GitHub.
-3. Choose **New → Blueprint** and select `CheezyGD1/CheezyT`.
-4. Review the service and deploy. Render will read `render.yaml`.
-5. In the Render service's Environment settings, set `AI_API_KEY` to an API key from an AI provider. Keep this key private; never put it in frontend files or commit it to GitHub. The default base URL/model in render.yaml are examples; change them to match the provider you choose.
-6. Open the deployed `.onrender.com` URL on your iPhone. In Safari, tap Share → Add to Home Screen.
+## Important: free AI vs cloud hosting
 
-## Local development
-Python 3.10+:
-```bash
+**Ollama is free software and does not require a paid API key**, but it runs on a computer/server that has the model installed. It does not run on an iPhone browser, and a free Render web service does not automatically include Ollama.
+
+For a phone-only setup, deploy the web app and connect a hosted AI provider. Some providers offer free API quotas, but they have limits and may change. An API key is still required for those providers. Never put an API key in frontend files or commit it to GitHub.
+
+## Deploy from an iPhone
+1. Open https://render.com and sign in with GitHub.
+2. Choose **New → Blueprint** and select CheezyGD1/CheezyT.
+3. Review the service and deploy.
+4. In Render's Environment settings, set AI_PROVIDER to compatible, AI_BASE_URL to your provider's OpenAI-compatible API base URL, AI_MODEL to a model supported by that provider, and AI_API_KEY to the private key from that provider.
+5. Open the deployed .onrender.com URL in Safari. Tap Share → Add to Home Screen.
+
+Free hosting plans can sleep, have resource limits, or change their terms. The first request after sleep may take longer.
+
+## Run locally with free Ollama
+Requires a computer (Windows, macOS or Linux), Python 3.10+, and Ollama:
+~~~bash
+ollama pull qwen2.5:3b
+ollama serve
 pip install -r backend/requirements.txt
-AI_API_KEY=your_key AI_BASE_URL=https://api.openai.com/v1 AI_MODEL=gpt-4o-mini uvicorn backend.app:app --reload
-```
-Open http://localhost:8000.
+AI_PROVIDER=ollama AI_BASE_URL=http://127.0.0.1:11434/v1 AI_MODEL=qwen2.5:3b uvicorn backend.app:app --host 127.0.0.1 --port 8000
+~~~
+Open http://127.0.0.1:8000 on that computer. A phone can access it on the same Wi-Fi using the computer's local network address, but the computer and Ollama must remain running.
 
-## Costs and limitations
-- The web service has a free-tier deployment option, but free hosting may sleep or have usage limits.
-- AI inference is not automatically free. You need an API provider and a valid key; provider pricing and free quotas vary.
-- Do not commit API keys. Configure them as private environment variables in your host.
-- This first deployable version does not yet include user accounts, cloud conversation history, billing, or live MCP server connections. Those require additional secure implementation before public use.
-- Before making this a public multi-user service, add authentication, per-user data isolation, rate limits, and stricter CORS/security controls.
+## Current limitations
+- MCP connections are not implemented in this version yet; the MCP screen is currently an informational placeholder.
+- No user accounts, cloud conversation history, billing, or multi-user data isolation yet.
+- Before public multi-user use, add authentication, per-user data isolation, rate limits, strict origin controls, and secure MCP approval flows.
+- Do not expose a local Ollama server directly to the public internet.
 
 ## Project structure
-- `backend/app.py` — API and static web server.
-- `backend/requirements.txt` — Python dependencies.
-- `index.html`, `app.js`, `styles.css` — web app.
-- `manifest.webmanifest` — installable web-app metadata.
-- `render.yaml` — deployment blueprint.
+- backend/app.py — API and static web server.
+- backend/requirements.txt — Python dependencies.
+- index.html, app.js, styles.css — web app.
+- manifest.webmanifest — installable web-app metadata.
+- render.yaml — Render deployment blueprint.
