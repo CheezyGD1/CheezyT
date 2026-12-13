@@ -1,48 +1,68 @@
 import os
 from pathlib import Path
+from typing import Literal
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
 from openai import AsyncOpenAI
+from pydantic import BaseModel, Field, field_validator
 
 ROOT = Path(__file__).resolve().parent.parent
-app = FastAPI(title="CheezyT API", version="0.1.0")
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["GET", "POST"], allow_headers=["*"])
+app = FastAPI(title="CheezyT API", version="0.2.0")
+allowed_origins = [x.strip() for x in os.getenv("CORS_ORIGINS", "").split(",") if x.strip()]
+app.add_middleware(CORSMiddleware, allow_origins=allowed_origins, allow_methods=["GET", "POST"], allow_headers=["Content-Type"])
+
+class ChatMessage(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=12000)
 
 class ChatRequest(BaseModel):
-    messages: list[dict] = Field(default_factory=list, max_length=40)
-    mode: str = "chat"
+    messages: list[ChatMessage] = Field(min_length=1, max_length=40)
+    mode: Literal["chat", "code", "study"] = "chat"
+
+    @field_validator("messages")
+    @classmethod
+    def require_user_message(cls, messages):
+        if not any(message.role == "user" for message in messages):
+            raise ValueError("At least one user message is required.")
+        return messages
+
+def get_ai_client():
+    provider = os.getenv("AI_PROVIDER", "ollama").lower()
+    if provider == "ollama":
+        base_url = os.getenv("AI_BASE_URL", "http://127.0.0.1:11434/v1")
+        api_key = os.getenv("AI_API_KEY", "ollama")
+        model = os.getenv("AI_MODEL", "qwen2.5:3b")
+    else:
+        base_url = os.getenv("AI_BASE_URL", "https://api.openai.com/v1")
+        api_key = os.getenv("AI_API_KEY", "")
+        model = os.getenv("AI_MODEL", "gpt-4o-mini")
+        if not api_key:
+            raise HTTPException(503, "AI provider key is missing. Configure AI_API_KEY in private hosting settings.")
+    return AsyncOpenAI(api_key=api_key, base_url=base_url, timeout=90.0), model
 
 @app.get("/api/health")
 async def health():
-    return {"ok": True, "app": "CheezyT", "ai_configured": bool(os.getenv("AI_API_KEY"))}
+    provider = os.getenv("AI_PROVIDER", "ollama").lower()
+    return {"ok": True, "app": "CheezyT", "provider": provider, "ai_configured": provider == "ollama" or bool(os.getenv("AI_API_KEY"))}
 
 @app.post("/api/chat")
 async def chat(body: ChatRequest):
-    key = os.getenv("AI_API_KEY")
-    if not key:
-        raise HTTPException(503, "AI provider is not configured yet. Add AI_API_KEY and AI_BASE_URL in your hosting environment.")
-    base_url = os.getenv("AI_BASE_URL", "https://api.openai.com/v1")
-    model = os.getenv("AI_MODEL", "gpt-4o-mini")
-    client = AsyncOpenAI(api_key=key, base_url=base_url)
-    system = (
-        "You are CheezyT, a helpful AI assistant. Help with coding, learning, homework, "
-        "planning and creative work. Explain concepts clearly and adapt to the user's level. "
-        "For homework, teach the reasoning rather than only giving unexplained answers. "
-        "For code, provide complete, practical examples and mention assumptions. "
-        "Be honest about uncertainty and never claim to have run code unless you did. "
-        f"The user's selected mode is {body.mode}."
-    )
+    client, model = get_ai_client()
+    guidance = {
+        "chat": "Be a clear, friendly general-purpose assistant.",
+        "code": "Act as a careful programming partner. Give runnable code, explain where files go, and state assumptions. Never claim code was tested unless it actually was.",
+        "study": "Be a patient tutor. Explain ideas step by step and adapt to the learner's level.",
+    }[body.mode]
+    system = "You are CheezyT, a helpful AI assistant. Help with coding, learning, homework, planning and creative work. Be honest about uncertainty. Do not invent tool access, repository changes, or test results. " + guidance
+    messages = [{"role": "system", "content": system}]
+    messages.extend(message.model_dump() for message in body.messages[-30:])
     try:
-        valid = [m for m in body.messages if m.get("role") in ("user", "assistant") and isinstance(m.get("content"), str)]
-        response = await client.chat.completions.create(
-            model=model,
-            messages=[{"role": "system", "content": system}] + valid[-30:],
-            temperature=0.5,
-        )
+        response = await client.chat.completions.create(model=model, messages=messages, temperature=0.5)
         return {"reply": response.choices[0].message.content or ""}
+    except HTTPException:
+        raise
     except Exception as exc:
-        raise HTTPException(502, f"AI provider error: {type(exc).__name__}") from exc
+        raise HTTPException(502, f"AI provider request failed ({type(exc).__name__}). Check provider settings and model name.") from exc
 
 app.mount("/", StaticFiles(directory=ROOT, html=True), name="web")
