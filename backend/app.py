@@ -6,9 +6,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from openai import AsyncOpenAI
 from pydantic import BaseModel, Field, field_validator
+from backend.mcp_routes import router as mcp_router
 
 ROOT = Path(__file__).resolve().parent.parent
-app = FastAPI(title="CheezyT API", version="0.2.0")
+app = FastAPI(title="CheezyT API", version="0.3.0")
+app.include_router(mcp_router)
 allowed_origins = [x.strip() for x in os.getenv("CORS_ORIGINS", "").split(",") if x.strip()]
 app.add_middleware(CORSMiddleware, allow_origins=allowed_origins, allow_methods=["GET", "POST"], allow_headers=["Content-Type"])
 
