@@ -84,6 +84,7 @@ async function enterWorkspace() {
   showAuth(false);
   $("#account-name").textContent = "@" + signedInUser.username;
   await refreshConversations();
+  await refreshImageUsage();
   if (!conversationId) startNewChat(false);
 }
 
@@ -156,8 +157,9 @@ async function loadConversation(id) {
 
 function setMode(next) {
   mode = next;
-  $("#mode-title").textContent = ({chat:"Chat",code:"Coding",study:"Homework",mcp:"MCP connections"})[mode];
-  $("#chat-view").classList.toggle("hidden", mode === "mcp");
+  $("#mode-title").textContent = ({chat:"Chat",code:"Coding",study:"Homework",images:"Images",mcp:"MCP connections"})[mode];
+  $("#chat-view").classList.toggle("hidden", mode === "mcp" || mode === "images");
+  $("#images-view").classList.toggle("hidden", mode !== "images");
   $("#mcp-view").classList.toggle("hidden", mode !== "mcp");
   document.querySelectorAll(".nav").forEach((b) => b.classList.toggle("active", b.dataset.mode === mode));
   $("#sidebar").classList.remove("open");
@@ -285,6 +287,53 @@ $("#mcp-connect-form").addEventListener("submit", async (event) => {
   } catch (error) { $("#mcp-status").textContent = error.message; }
   finally { button.disabled = false; }
 });
+
+
+async function refreshImageUsage(){
+  try{
+    const usage=await api("/api/images/usage");
+    $("#image-quota").textContent=usage.remaining+" of "+usage.limit+" image actions remaining";
+    $("#image-plan").textContent=usage.plan==="pro"?"CheezyT Pro":"Free plan · resets "+usage.resets;
+  }catch(error){$("#image-quota").textContent="Sign in to use image tools.";}
+}
+document.querySelectorAll("[data-image-tab]").forEach(button=>button.addEventListener("click",()=>{
+  const analyze=button.dataset.imageTab==="analyze";
+  document.querySelectorAll("[data-image-tab]").forEach(b=>b.classList.toggle("active",b===button));
+  $("#image-generate-panel").classList.toggle("hidden",analyze);
+  $("#image-analyze-panel").classList.toggle("hidden",!analyze);
+  $("#image-status").textContent="";
+}));
+$("#generate-image").addEventListener("click",async()=>{
+  const prompt=$("#image-prompt").value.trim();
+  if(!prompt){$("#image-status").textContent="Describe the image first.";return;}
+  const button=$("#generate-image");button.disabled=true;$("#image-status").textContent="Creating your image…";$("#image-result").replaceChildren();
+  try{
+    const data=await api("/api/images/generate",{method:"POST",body:JSON.stringify({prompt})});
+    const img=document.createElement("img");img.src=data.image;img.alt="Generated image";img.className="generated-image";$("#image-result").append(img);
+    $("#image-status").textContent="Image generated. Your result is shown above.";
+    $("#image-quota").textContent=data.usage.remaining+" of "+data.usage.limit+" image actions remaining";
+  }catch(error){$("#image-status").textContent=typeof error.message==="string"?error.message:"Image generation failed.";}
+  finally{button.disabled=false;refreshImageUsage();}
+});
+$("#analyze-image").addEventListener("click",async()=>{
+  const file=$("#photo-input").files[0];
+  if(!file){$("#image-status").textContent="Choose a photo first.";return;}
+  if(file.size>8*1024*1024){$("#image-status").textContent="Images must be 8 MB or smaller.";return;}
+  const button=$("#analyze-image");button.disabled=true;$("#image-status").textContent="Analyzing your photo…";$("#image-result").replaceChildren();
+  try{
+    const form=new FormData();form.append("file",file);
+    const response=await fetch("/api/images/analyze",{method:"POST",body:form,credentials:"same-origin",headers:csrfToken?{"X-CSRF-Token":csrfToken}:{}});
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok)throw new Error(typeof data.detail==="string"?data.detail:(data.detail&&data.detail.message)||"Photo analysis failed.");
+    const img=document.createElement("img");img.src=URL.createObjectURL(file);img.alt="Uploaded photo";img.className="generated-image";
+    const caption=document.createElement("p");caption.textContent=data.analysis;
+    $("#image-result").append(img,caption);
+    $("#image-status").textContent="Photo analyzed.";
+    $("#image-quota").textContent=data.usage.remaining+" of "+data.usage.limit+" image actions remaining";
+  }catch(error){$("#image-status").textContent=error.message;}
+  finally{button.disabled=false;$("#photo-input").value="";refreshImageUsage();}
+});
+$("#pro-upgrade").addEventListener("click",()=>{$("#image-status").textContent="Pro checkout is not active yet. The $2/month plan will be available after secure billing setup.";});
 
 initialize();
 if ("serviceWorker" in navigator && location.protocol === "https:") {
