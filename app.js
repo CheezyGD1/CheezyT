@@ -100,6 +100,7 @@ $("#auth-form").addEventListener("submit", async (event) => {
       const data = await api("/api/auth/reset-password", {method:"POST", body:JSON.stringify({token:resetToken, password:$("#auth-password").value})});
       $("#auth-password").value = "";
       window.history.replaceState({}, "", "/");
+      await refreshCsrf();
       setAuthMode("login");
       $("#auth-error").textContent = data.message;
     } else {
@@ -146,6 +147,10 @@ async function enterWorkspace() {
 async function initialize() {
   try {
     await refreshCsrf();
+    if (resetToken) {
+      showAuth(true);
+      return;
+    }
     const data = await api("/api/auth/me");
     if (data.user) {
       signedInUser = data.user;
