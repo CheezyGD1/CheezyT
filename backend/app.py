@@ -8,11 +8,14 @@ load_dotenv(ROOT / ".env")
 
 from datetime import datetime, timezone
 from uuid import uuid4
-from fastapi import FastAPI, HTTPException, Depends, Request
+from fastapi import FastAPI, HTTPException, Depends, Request, UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from starlette.middleware.sessions import SessionMiddleware
 from openai import AsyncOpenAI
+import io
+from pypdf import PdfReader
+from docx import Document
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select, desc
 from sqlalchemy.orm import Session
@@ -119,6 +122,36 @@ async def delete_conversation(conversation_id: str, request: Request, db: Sessio
     db.delete(conversation)
     db.commit()
     return {"ok": True}
+
+
+@app.post("/api/files/extract")
+async def extract_file(request: Request, file: UploadFile = File(...), db: Session = Depends(get_db)):
+    current_user(request, db)
+    suffix = Path(file.filename or "").suffix.lower()
+    allowed = {".txt", ".md", ".csv", ".json", ".py", ".js", ".ts", ".html", ".css", ".xml", ".pdf", ".docx"}
+    if suffix not in allowed:
+        raise HTTPException(415, "Supported files: TXT, Markdown, CSV, JSON, code, PDF and DOCX.")
+    raw = await file.read(5 * 1024 * 1024 + 1)
+    if len(raw) > 5 * 1024 * 1024:
+        raise HTTPException(413, "Files must be 5 MB or smaller.")
+    try:
+        if suffix == ".pdf":
+            reader = PdfReader(io.BytesIO(raw))
+            if len(reader.pages) > 80:
+                raise HTTPException(413, "PDFs are limited to 80 pages.")
+            extracted = "\n".join(page.extract_text() or "" for page in reader.pages)
+        elif suffix == ".docx":
+            doc = Document(io.BytesIO(raw))
+            extracted = "\n".join(p.text for p in doc.paragraphs)
+        else:
+            extracted = raw.decode("utf-8-sig")
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(400, "This file could not be read. Try exporting it as TXT or PDF.") from exc
+    if not extracted.strip():
+        raise HTTPException(422, "No readable text was found in this file.")
+    return {"filename": Path(file.filename or "upload").name[:160], "text": extracted[:60000], "truncated": len(extracted) > 60000}
 
 @app.post("/api/chat")
 async def chat(body: ChatRequest, request: Request, db: Session = Depends(get_db)):
