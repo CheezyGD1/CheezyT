@@ -171,7 +171,7 @@ async def register(body: RegisterBody, request: Request, db: Session = Depends(g
             pass
     _new_session(request, user)
     return {
-        "user": {"id": user.id, "username": user.username, "email_verified": False},
+        "user": {"id": user.id, "username": user.username, "email_verified": False, "has_email": True},
         "csrf_token": request.session["csrf"],
         "verification_email_sent": email_sent,
     }
@@ -196,7 +196,7 @@ async def login(body: Credentials, request: Request, db: Session = Depends(get_d
         db.commit()
     _new_session(request, user)
     return {
-        "user": {"id": user.id, "username": user.username, "email_verified": user.email_verified},
+        "user": {"id": user.id, "username": user.username, "email_verified": user.email_verified, "has_email": bool(user.email)},
         "csrf_token": request.session["csrf"],
     }
 
@@ -217,4 +217,4 @@ async def me(request: Request, db: Session = Depends(get_db)):
     if not user or request.session.get("sv", 0) != user.session_version:
         request.session.clear()
         return {"user": None}
-    return {"user": {"id": user.id, "username": user.username, "email_verified": user.email_verified, "plan": user.plan}}
+    return {"user": {"id": user.id, "username": user.username, "email_verified": user.email_verified, "has_email": bool(user.email), "plan": user.plan}}
