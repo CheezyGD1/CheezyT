@@ -23,7 +23,7 @@ jobs:
       - name: Install backend dependencies
         run: python -m pip install --upgrade pip && python -m pip install -r backend/requirements.txt pytest httpx
       - name: Compile Python files
-        run: python -m compileall -q backend tests
+        run: python -m compileall -q backend gateway tests
       - name: Import FastAPI app and verify routes
         run: |
           python - <<'PY'
