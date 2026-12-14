@@ -1,6 +1,6 @@
 import os
 from datetime import datetime, timezone
-from sqlalchemy import create_engine, String, Text, DateTime, ForeignKey, Integer, select, desc
+from sqlalchemy import create_engine, String, Text, DateTime, ForeignKey, Integer, select, desc, inspect, text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, sessionmaker
 
 database_url = os.getenv("DATABASE_URL", "sqlite:///./cheezyt.db")
@@ -21,6 +21,8 @@ class User(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     username: Mapped[str] = mapped_column(String(32), unique=True, index=True)
     password_hash: Mapped[str] = mapped_column(String(255))
+    email: Mapped[str | None] = mapped_column(String(320), nullable=True)
+    google_sub: Mapped[str | None] = mapped_column(String(255), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
 
 class Conversation(Base):
@@ -42,6 +44,16 @@ class Message(Base):
     conversation: Mapped[Conversation] = relationship(back_populates="messages")
 
 Base.metadata.create_all(bind=engine)
+
+# Add nullable identity columns to existing deployments without destroying user data.
+with engine.begin() as connection:
+    columns = {column["name"] for column in inspect(engine).get_columns("users")}
+    if "email" not in columns:
+        connection.execute(text("ALTER TABLE users ADD COLUMN email VARCHAR(320)"))
+    if "google_sub" not in columns:
+        connection.execute(text("ALTER TABLE users ADD COLUMN google_sub VARCHAR(255)"))
+    connection.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS uq_users_google_sub ON users (google_sub)"))
+    connection.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS uq_users_email ON users (email)"))
 
 def get_db():
     db = SessionLocal()
