@@ -46,21 +46,41 @@ Google sign-in is optional and requires the app owner to configure a Google OAut
 
 For cross-device sync, configure the same durable PostgreSQL `DATABASE_URL` on the deployed service. SQLite is suitable for local development, not multi-instance hosting. Use a managed database with backups and persistent storage. Do not deploy with a missing or ephemeral database URL if you need durable conversations.
 
-## Google sign-in setup
+## Google sign-in and account recovery
 
-1. In Google Cloud Console, create or select a project and configure the OAuth consent screen.
-2. Create an OAuth client with application type **Web application**.
-3. Add the exact deployed callback URL to **Authorized redirect URIs**: `https://YOUR-SERVICE.onrender.com/api/auth/google/callback`.
-4. In Render → CheezyT service → Environment, set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `GOOGLE_REDIRECT_URI` to the values from Google Cloud. The redirect URI must exactly match the authorized URI.
-5. Redeploy the service. The Google button will then start the secure OpenID Connect flow.
+Google sign-in uses OpenID Connect with Google's verified email claim. Configure a Google OAuth Web application client:
+1. Add the exact redirect URI https://cheezyt.onrender.com/api/auth/google/callback (or your own deployed hostname) to Authorized redirect URIs.
+2. Set GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and GOOGLE_REDIRECT_URI in the hosting provider's private environment settings.
+3. Set APP_BASE_URL to the public HTTPS origin of this deployment.
+4. Redeploy and test the complete Google sign-in callback.
 
-Keep the client secret private. Never paste it into chat, frontend code, or a Git commit. Google sign-in creates a separate CheezyT account; if the same email already belongs to a username/password account, sign in to that account using its existing method. Password reset is a separate feature and is not included in this Google sign-in slice.
+The session cookie uses SameSite=Lax so Google's top-level OAuth callback can return the session state; state validation, HTTPS-only production cookies and CSRF protection remain enabled. Existing username accounts are not silently merged into a Google identity based only on matching email.
+
+New username/password signups collect an email address and send a verification link. Existing signed-in accounts can add/change an email or resend verification from the account sidebar. Password recovery is available only for verified email addresses. Recovery requests use a generic response to avoid revealing whether an email is registered; reset tokens are stored as hashes, expire after 30 minutes, are single-use, and invalidate existing sessions after a successful password change.
+
+Configure transactional email with SMTP_HOST, SMTP_PORT, SMTP_USERNAME, SMTP_PASSWORD, and SMTP_FROM_EMAIL. The sender must be authorized by the SMTP provider. Without SMTP configuration, account creation and sign-in still work, but email verification and password recovery cannot be completed. Accounts created before an email was added can use Add email after signing in.
+
+Keep Google client secrets and SMTP credentials private. Never paste them into chat, frontend code, or Git commits.
 
 ## Image workspace and plans
 
-The Images workspace supports JPG, PNG and WebP photo understanding (8 MB maximum) and text-to-image generation through a separate OpenAI-compatible image provider. Configure `IMAGE_API_KEY`, `IMAGE_API_BASE_URL`, `IMAGE_VISION_MODEL` and `IMAGE_GENERATION_MODEL` in private hosting settings. The existing Cerebras text endpoint does not provide these image capabilities; image-provider access may incur separate usage charges. Uploaded photos are processed in memory and are not saved by this feature.
+The Images workspace supports JPG, PNG and WebP photo understanding (8 MB maximum) and text-to-image generation through a separate OpenAI-compatible image provider. Configure IMAGE_API_KEY, IMAGE_API_BASE_URL, IMAGE_VISION_MODEL and IMAGE_GENERATION_MODEL in private hosting settings. The existing Cerebras text endpoint does not provide these image capabilities; image-provider access may incur separate usage charges. Uploaded photos are processed in memory and are not saved by this feature.
 
-Free accounts receive 10 successful image actions per UTC day, shared between photo analysis and generation. The planned Pro tier is $2/month with 500 image actions per billing month. The interface currently displays a Pro preview only: checkout, subscription verification, cancellation and automatic Pro entitlement are NOT implemented. No payment can be taken and no user should be promised paid Pro access until a secure billing provider and adult-owned merchant account are configured. The current plan field is an internal entitlement foundation, not proof of payment.
+Free accounts receive 10 successful image actions per UTC day, shared between photo analysis and generation. CheezyT Pro is designed for $2/month with 500 image actions per billing month. Checkout is implemented through Stripe Checkout; Pro entitlement is granted only after a Stripe-signed subscription webhook reports an active or trialing subscription. Cancellation and subscription management use the Stripe customer portal. The app verifies that the configured Stripe Price is exactly USD $2/month before creating checkout.
+
+### Pro billing setup (adult-owned merchant account)
+
+A parent/guardian or other eligible adult must own and manage the merchant/payment account and review the terms, tax, refund, privacy and customer-support obligations. Do not create or operate a payment-processor account independently as a minor.
+
+1. In the adult-owned Stripe account, create a recurring USD $2.00/month Price and copy its Price ID.
+2. Configure STRIPE_SECRET_KEY and STRIPE_PRICE_ID in the host's private environment settings. Never put either value in frontend code or GitHub.
+3. Set APP_BASE_URL to the public HTTPS origin (for this deployment: https://cheezyt.onrender.com).
+4. In Stripe, add a webhook endpoint at https://YOUR-HOST/api/billing/webhook and subscribe to checkout.session.completed, customer.subscription.created, customer.subscription.updated, and customer.subscription.deleted.
+5. Set the webhook signing secret as STRIPE_WEBHOOK_SECRET.
+6. Enable/configure the Stripe customer portal in Stripe so customers can manage or cancel subscriptions.
+7. Test in Stripe test mode first. Confirm checkout, successful subscription activation, cancellation, duplicate webhook delivery, and failed/expired subscriptions before enabling live payments.
+
+The app never grants Pro from the browser's success redirect. Stripe webhook signatures are verified and event IDs are recorded for idempotency. If billing settings are missing, the Upgrade control remains unavailable. The UI's plan and usage are not proof of payment; the verified webhook is authoritative.
 
 ## Render deployment
 The repository includes `render.yaml` as a deployment blueprint:
