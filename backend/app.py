@@ -245,8 +245,8 @@ async def generate_image(body: dict, request: Request, db: Session = Depends(get
     prompt = str(body.get("prompt", "")).strip()
     if not prompt or len(prompt) > 1200:
         raise HTTPException(422, "Enter an image prompt up to 1,200 characters.")
-    usage = consume_image_action(user, db)
     client = get_image_client()
+    usage = consume_image_action(user, db)
     model = os.getenv("IMAGE_GENERATION_MODEL", "gpt-image-1")
     try:
         result = await client.images.generate(model=model, prompt=prompt, size="1024x1024")
