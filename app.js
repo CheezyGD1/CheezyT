@@ -352,7 +352,7 @@ $("#composer").addEventListener("submit", async (event) => {
   $("#send").disabled = true;
   try {
     const data = await api("/api/chat", {method:"POST", body:JSON.stringify({
-      messages:history, mode, conversation_id:conversationId
+      messages:history, mode, personality:readAppearance().personality || "casual", conversation_id:conversationId
     })});
     conversationId = data.conversation_id;
     waiting.textContent = data.reply || "The AI returned an empty response.";
@@ -500,7 +500,7 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
 
 
 // Appearance preferences (device-local until account settings sync is added).
-const appearanceDefaults = {theme:"dark",accent:"yellow",font:"medium",compact:false};
+const appearanceDefaults = {theme:"dark",accent:"yellow",font:"medium",compact:false,personality:"casual"};
 function readAppearance(){
   try{return {...appearanceDefaults,...JSON.parse(localStorage.getItem("cheezyt-appearance")||"{}")};}
   catch{return {...appearanceDefaults};}
@@ -517,6 +517,7 @@ function openAppearance(){
   $("#appearance-theme").value=settings.theme;
   $("#appearance-accent").value=settings.accent;
   $("#appearance-font").value=settings.font;
+  $("#chat-personality").value=settings.personality || "casual";
   $("#appearance-compact").checked=!!settings.compact;
   $("#settings-status").textContent="";
   $("#settings-modal").classList.remove("hidden");
@@ -525,10 +526,10 @@ $("#open-settings").addEventListener("click",openAppearance);
 $("#close-settings").addEventListener("click",()=>$("#settings-modal").classList.add("hidden"));
 $("#settings-modal").addEventListener("click",(event)=>{if(event.target===$("#settings-modal"))$("#settings-modal").classList.add("hidden");});
 $("#save-settings").addEventListener("click",()=>{
-  const settings={theme:$("#appearance-theme").value,accent:$("#appearance-accent").value,font:$("#appearance-font").value,compact:$("#appearance-compact").checked};
+  const settings={theme:$("#appearance-theme").value,accent:$("#appearance-accent").value,font:$("#appearance-font").value,personality:$("#chat-personality").value,compact:$("#appearance-compact").checked};
   localStorage.setItem("cheezyt-appearance",JSON.stringify(settings));
   applyAppearance(settings);
-  $("#settings-status").textContent="Appearance saved on this device.";
+  $("#settings-status").textContent="Appearance and chat personality saved on this device.";
   $("#settings-modal").classList.add("hidden");
 });
 applyAppearance(readAppearance());
