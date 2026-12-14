@@ -187,6 +187,13 @@ def consume_image_action(user, db):
     db.commit()
     return image_usage_state(user, db)
 
+def refund_image_action(user, db):
+    key = image_period(image_plan(user))
+    row = db.scalar(select(ImageUsage).where(ImageUsage.user_id == user.id, ImageUsage.period_key == key))
+    if row and row.count > 0:
+        row.count -= 1
+        db.commit()
+
 def get_image_client():
     api_key = os.getenv("IMAGE_API_KEY", "")
     base_url = os.getenv("IMAGE_API_BASE_URL") or None
@@ -211,6 +218,7 @@ async def analyze_image(request: Request, file: UploadFile = File(...), db: Sess
         raise HTTPException(413, "Images must be 8 MB or smaller.")
     if not raw:
         raise HTTPException(422, "The image is empty.")
+    usage = consume_image_action(user, db)
     client = get_image_client()
     import base64
     data_url = "data:" + file.content_type + ";base64," + base64.b64encode(raw).decode("ascii")
@@ -226,8 +234,8 @@ async def analyze_image(request: Request, file: UploadFile = File(...), db: Sess
         )
         answer = result.choices[0].message.content or "I couldn't read this image."
     except Exception as exc:
+        refund_image_action(user, db)
         raise HTTPException(502, "Image understanding failed. Check the configured vision provider and model.") from exc
-    usage = consume_image_action(user, db)
     return {"filename": Path(file.filename or "image").name[:120], "analysis": answer, "usage": usage}
 
 @app.post("/api/images/generate")
@@ -237,6 +245,7 @@ async def generate_image(body: dict, request: Request, db: Session = Depends(get
     prompt = str(body.get("prompt", "")).strip()
     if not prompt or len(prompt) > 1200:
         raise HTTPException(422, "Enter an image prompt up to 1,200 characters.")
+    usage = consume_image_action(user, db)
     client = get_image_client()
     model = os.getenv("IMAGE_GENERATION_MODEL", "gpt-image-1")
     try:
@@ -245,8 +254,8 @@ async def generate_image(body: dict, request: Request, db: Session = Depends(get
         if not image_data:
             raise ValueError("No image data returned")
     except Exception as exc:
+        refund_image_action(user, db)
         raise HTTPException(502, "Image generation failed. Check your image provider, model access and billing settings.") from exc
-    usage = consume_image_action(user, db)
     return {"image": "data:image/png;base64," + image_data, "usage": usage}
 
 @app.post("/api/chat")
