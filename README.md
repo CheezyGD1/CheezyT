@@ -112,7 +112,7 @@ The MCP client is locked unless an authenticated outbound gateway is configured.
 
 ## Image generation provider
 
-CheezyT supports Cloudflare Workers AI for image generation. When both `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` are configured, Cloudflare is selected automatically ahead of the legacy OpenAI-compatible image provider. The default model is `@cf/black-forest-labs/flux-1-schnell`; set `CLOUDFLARE_IMAGE_MODEL` to override it.
+CheezyT supports Cloudflare Workers AI for image generation. Cloudflare is the default and only automatic image provider. The legacy OpenAI-compatible image provider is used only when `IMAGE_PROVIDER=openrouter` or `IMAGE_PROVIDER=openai-compatible` is explicitly set, so a missing Cloudflare token will not silently trigger a potentially billed provider. The default model is `@cf/black-forest-labs/flux-1-schnell`; set `CLOUDFLARE_IMAGE_MODEL` to override it.
 
 Cloudflare's current Workers Free allocation includes 10,000 Neurons per day at no charge. Usage beyond that allocation is not available on the Workers Free plan; Cloudflare documents a paid-plan requirement for higher usage. CheezyT does not automatically upgrade or enable billing. The app's own free-account limit remains 10 successful image actions per UTC day, shared with photo analysis. Cloudflare's daily allowance resets at 00:00 UTC. See the [official pricing page](https://developers.cloudflare.com/workers-ai/platform/pricing/) and [FLUX.1 schnell model documentation](https://developers.cloudflare.com/workers-ai/models/flux-1-schnell/).
 
