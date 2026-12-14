@@ -66,7 +66,7 @@ Keep Google client secrets and SMTP credentials private. Never paste them into c
 
 The Images workspace supports JPG, PNG and WebP photo understanding (8 MB maximum) and text-to-image generation through a separate OpenAI-compatible image provider. Configure IMAGE_API_KEY, IMAGE_API_BASE_URL, IMAGE_VISION_MODEL and IMAGE_GENERATION_MODEL in private hosting settings. The existing Cerebras text endpoint does not provide these image capabilities; image-provider access may incur separate usage charges. Uploaded photos are processed in memory and are not saved by this feature.
 
-Free accounts receive 10 successful image actions per UTC day, shared between photo analysis and generation. CheezyT Pro is designed for $2/month with 500 image actions per billing month. Checkout is implemented through Stripe Checkout; Pro entitlement is granted only after a Stripe-signed subscription webhook reports an active or trialing subscription. Cancellation and subscription management use the Stripe customer portal. The app verifies that the configured Stripe Price is exactly USD $2/month before creating checkout.
+Free accounts receive 10 successful image actions per UTC day, shared between photo analysis and generation. CheezyT Pro is designed for $2/month with 500 image actions per UTC calendar month. Checkout is implemented through Stripe Checkout; Pro entitlement is granted only after a Stripe-signed subscription webhook reports an active or trialing subscription. Cancellation and subscription management use the Stripe customer portal. The app verifies that the configured Stripe Price is exactly USD $2/month before creating checkout.
 
 ### Pro billing setup (adult-owned merchant account)
 
