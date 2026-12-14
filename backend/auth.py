@@ -3,9 +3,12 @@ import re
 import secrets
 from collections import defaultdict, deque
 from time import monotonic
+from urllib.parse import urlparse
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError, InvalidHashError
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from authlib.integrations.starlette_client import OAuth, OAuthError
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -14,6 +17,14 @@ from backend.db import get_db, User
 router = APIRouter(prefix="/api/auth", tags=["Authentication"])
 hasher = PasswordHasher()
 attempts = defaultdict(deque)
+oauth = OAuth()
+oauth.register(
+    name="google",
+    server_metadata_url="https://accounts.google.com/.well-known/openid-configuration",
+    client_id=os.getenv("GOOGLE_CLIENT_ID"),
+    client_secret=os.getenv("GOOGLE_CLIENT_SECRET"),
+    client_kwargs={"scope": "openid email profile"},
+)
 
 class Credentials(BaseModel):
     username: str = Field(min_length=3, max_length=24, pattern=r"^[A-Za-z0-9_]+$")
@@ -26,7 +37,6 @@ def csrf_check(request: Request):
         raise HTTPException(403, "Session security check failed. Refresh and try again.")
     origin = request.headers.get("origin")
     if origin:
-        from urllib.parse import urlparse
         parsed = urlparse(origin)
         host = request.headers.get("host", "")
         if parsed.netloc.lower() != host.lower():
@@ -46,6 +56,51 @@ async def csrf(request: Request):
     if not request.session.get("csrf"):
         request.session["csrf"] = secrets.token_urlsafe(32)
     return {"csrf_token": request.session["csrf"]}
+
+@router.get("/google")
+async def google_login(request: Request):
+    client_id = os.getenv("GOOGLE_CLIENT_ID")
+    client_secret = os.getenv("GOOGLE_CLIENT_SECRET")
+    if not client_id or not client_secret:
+        raise HTTPException(503, "Google sign-in is not configured yet.")
+    redirect_uri = os.getenv("GOOGLE_REDIRECT_URI") or str(request.url_for("google_callback"))
+    if request.url.scheme != "https" and os.getenv("RENDER"):
+        raise HTTPException(500, "Google sign-in requires the HTTPS callback URL.")
+    return await oauth.google.authorize_redirect(request, redirect_uri, prompt="select_account")
+
+@router.get("/google/callback", name="google_callback")
+async def google_callback(request: Request, db: Session = Depends(get_db)):
+    try:
+        token = await oauth.google.authorize_access_token(request)
+        profile = token.get("userinfo")
+        if not profile:
+            raise HTTPException(401, "Google did not return a verified profile.")
+        subject = profile.get("sub")
+        email = (profile.get("email") or "").strip().lower()
+        if not subject or not email or profile.get("email_verified") is not True:
+            raise HTTPException(401, "Use a Google account with a verified email address.")
+        user = db.scalar(select(User).where(User.google_sub == subject))
+        if not user:
+            # Never silently merge a Google identity into an existing password account.
+            existing_email = db.scalar(select(User).where(User.email == email))
+            if existing_email:
+                raise HTTPException(409, "An account already uses this email. Sign in with its username first.")
+            base = re.sub(r"[^a-z0-9_]", "_", email.split("@", 1)[0].lower()).strip("_")[:18] or "google_user"
+            username = base
+            while db.scalar(select(User.id).where(User.username == username)):
+                username = f"{base[:18]}_{secrets.token_hex(2)}"
+            user = User(username=username, email=email, google_sub=subject,
+                        password_hash=hasher.hash(secrets.token_urlsafe(48)))
+            db.add(user)
+            db.commit()
+            db.refresh(user)
+        request.session.clear()
+        request.session["user_id"] = user.id
+        request.session["csrf"] = secrets.token_urlsafe(32)
+        return RedirectResponse("/", status_code=303)
+    except OAuthError:
+        request.session.clear()
+        return RedirectResponse("/?auth_error=google", status_code=303)
 
 @router.post("/register")
 async def register(body: Credentials, request: Request, db: Session = Depends(get_db)):
