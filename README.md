@@ -56,6 +56,12 @@ For cross-device sync, configure the same durable PostgreSQL `DATABASE_URL` on t
 
 Keep the client secret private. Never paste it into chat, frontend code, or a Git commit. Google sign-in creates a separate CheezyT account; if the same email already belongs to a username/password account, sign in to that account using its existing method. Password reset is a separate feature and is not included in this Google sign-in slice.
 
+## Image workspace and plans
+
+The Images workspace supports JPG, PNG and WebP photo understanding (8 MB maximum) and text-to-image generation through a separate OpenAI-compatible image provider. Configure `IMAGE_API_KEY`, `IMAGE_API_BASE_URL`, `IMAGE_VISION_MODEL` and `IMAGE_GENERATION_MODEL` in private hosting settings. The existing Cerebras text endpoint does not provide these image capabilities; image-provider access may incur separate usage charges. Uploaded photos are processed in memory and are not saved by this feature.
+
+Free accounts receive 10 successful image actions per UTC day, shared between photo analysis and generation. The planned Pro tier is $2/month with 500 image actions per billing month. The interface currently displays a Pro preview only: checkout, subscription verification, cancellation and automatic Pro entitlement are NOT implemented. No payment can be taken and no user should be promised paid Pro access until a secure billing provider and adult-owned merchant account are configured. The current plan field is an internal entitlement foundation, not proof of payment.
+
 ## Render deployment
 The repository includes `render.yaml` as a deployment blueprint:
 1. In Render, create a new Blueprint from the GitHub repository.
