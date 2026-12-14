@@ -9,7 +9,7 @@ CheezyT is a mobile-friendly AI workspace for chat, coding, homework and manuall
 - Server-side conversation storage and per-account conversation isolation.
 - Conversation history follows the account across devices when the same hosted database is configured.
 - CSRF token checks, same-site session cookies, login/register throttling and private server-side API keys.
-- MCP tool discovery and manually confirmed tool calls; MCP is disabled by default until the host has a network egress security gateway.
+- Chat attachments for files, photo capture and video capture; readable text/PDF/DOCX formats are extracted, while other formats can be attached as metadata until a reader is added.\n- AI-generated downloadable TXT, MD, CSV, JSON, HTML, Python, JavaScript, TypeScript, CSS and XML files.\n- MCP tool discovery and manually confirmed tool calls; MCP is disabled by default until the host has a network egress security gateway.
 
 ## Important setup and costs
 The CheezyT app code is free. AI responses are not necessarily free:
@@ -64,7 +64,7 @@ Keep Google client secrets and SMTP credentials private. Never paste them into c
 
 ## Image workspace and plans
 
-The Images workspace supports JPG, PNG and WebP photo understanding (8 MB maximum) and text-to-image generation through a separate OpenAI-compatible image provider. Configure IMAGE_API_KEY, IMAGE_API_BASE_URL, IMAGE_VISION_MODEL and IMAGE_GENERATION_MODEL in private hosting settings. The existing Cerebras text endpoint does not provide these image capabilities; image-provider access may incur separate usage charges. Uploaded photos are processed in memory and are not saved by this feature.
+The Images workspace supports JPG, PNG and WebP photo understanding (8 MB maximum) and text-to-image generation through a separate OpenAI-compatible image provider. Configure IMAGE_API_KEY, IMAGE_API_BASE_URL, IMAGE_VISION_MODEL and IMAGE_GENERATION_MODEL in private hosting settings. The chat composer also has photo and video capture options; photo understanding still requires the image provider, and video files can currently be attached but are not interpreted frame-by-frame. The existing Cerebras text endpoint does not provide these image capabilities; image-provider access may incur separate usage charges. Uploaded photos are processed in memory and are not saved by this feature.
 
 Free accounts receive 10 successful image actions per UTC day, shared between photo analysis and generation. CheezyT Pro is designed for $2/month with 500 image actions per UTC calendar month. Checkout is implemented through Stripe Checkout; Pro entitlement is granted only after a Stripe-signed subscription webhook reports an active or trialing subscription. Cancellation and subscription management use the Stripe customer portal. The app verifies that the configured Stripe Price is exactly USD $2/month before creating checkout.
 
@@ -83,7 +83,7 @@ A parent/guardian or other eligible adult must own and manage the merchant/payme
 The app never grants Pro from the browser's success redirect. Stripe webhook signatures are verified and event IDs are recorded for idempotency. If billing settings are missing, the Upgrade control remains unavailable. The UI's plan and usage are not proof of payment; the verified webhook is authoritative.
 
 ## Render deployment
-The repository includes `render.yaml` as a deployment blueprint:
+The repository includes `render.yaml` as a deployment blueprint. It includes optional private image-provider environment fields; adding those fields does not supply a provider key or make image generation free:
 1. In Render, create a new Blueprint from the GitHub repository.
 2. Configure `AI_BASE_URL`, `AI_MODEL`, and `AI_API_KEY` in the service's private environment settings.
 3. Configure `DATABASE_URL` to a durable PostgreSQL database URL. The database provider may charge; check its current plan before creating it.
