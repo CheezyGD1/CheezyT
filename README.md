@@ -104,3 +104,12 @@ The MCP SDK dependency is pinned to the 1.x line. Keep it updated and review ups
 GitHub Actions validates Python compilation, app import/API route registration and frontend JavaScript syntax. These checks do not replace real deployment, database migration, provider, browser or MCP end-to-end tests.
 
 Before a public launch, add database migrations, backup/restore drills, robust distributed rate limiting, monitoring/alerts, abuse controls, a recovery flow and a formal security review. The current in-process login throttling is per worker and resets on restart; it is a baseline, not production-grade distributed rate limiting.
+
+
+## MCP outbound gateway
+
+The MCP client is locked unless an authenticated outbound gateway is configured. The standalone gateway source and deployment requirements are in `gateway/`. It requires a host that supports raw TCP/TLS CONNECT traffic on port 443; a regular HTTP web service is not sufficient. Set `MCP_EGRESS_PROXY` and `MCP_EGRESS_PROXY_TOKEN` privately in the CheezyT app, and use the same token on the gateway. Keep both `MCP_ENABLED` and `MCP_EGRESS_GUARD` false until the gateway is deployed, verified and independently reviewed.
+
+## Image generation provider
+
+Image generation now uses the dedicated OpenRouter Images API when `AI_BASE_URL` points to OpenRouter, and can reuse `AI_API_KEY` unless dedicated `IMAGE_API_KEY` and `IMAGE_API_BASE_URL` values are supplied. The default OpenRouter image model is `google/gemini-3.1-flash-image`; override it with `IMAGE_GENERATION_MODEL`. Image generation is billed separately from text chat and may require provider credits. Configure `IMAGE_API_ENDPOINT` only when your provider uses a non-standard endpoint. Vision analysis uses `IMAGE_VISION_MODEL` and also requires a model with image-input support.
