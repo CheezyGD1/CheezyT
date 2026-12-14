@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: cheezyt
+    name: cheezyt-staging
     runtime: python
     plan: free
     buildCommand: pip install -r backend/requirements.txt
@@ -28,13 +28,13 @@ services:
       - key: MCP_EGRESS_GUARD
         value: "false"
       - key: APP_BASE_URL
-        value: https://cheezyt.onrender.com
+        value: https://cheezyt-staging.onrender.com
       - key: GOOGLE_CLIENT_ID
         sync: false
       - key: GOOGLE_CLIENT_SECRET
         sync: false
       - key: GOOGLE_REDIRECT_URI
-        value: https://cheezyt.onrender.com/api/auth/google/callback
+        value: https://cheezyt-staging.onrender.com/api/auth/google/callback
       - key: SMTP_HOST
         sync: false
       - key: SMTP_PORT
