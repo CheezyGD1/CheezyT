@@ -24,8 +24,10 @@ def authorize(request: Request, db: Session, mutation: bool = True):
     if mutation:
         csrf_check(request)
     user_id = request.session.get("user_id")
-    if not user_id or not db.get(User, user_id):
-        raise HTTPException(401, "Sign in to use MCP connections.")
+    user = db.get(User, user_id) if user_id else None
+    if not user or request.session.get("sv", 0) != user.session_version:
+        request.session.clear()
+        raise HTTPException(401, "Sign in again to use MCP connections.")
     if os.getenv("MCP_ENABLED", "false").lower() != "true":
         raise HTTPException(503, "MCP is disabled on this deployment until an outbound network security gateway is configured.")
     if os.getenv("MCP_EGRESS_GUARD", "false").lower() != "true":
