@@ -8,6 +8,7 @@ from backend.db import get_db, User
 from backend.auth import csrf_check
 from mcp import ClientSession
 from mcp.client.streamable_http import streamablehttp_client
+import httpx
 
 router = APIRouter(prefix="/api/mcp", tags=["MCP"])
 
@@ -28,26 +29,50 @@ def authorize(request: Request, db: Session, mutation: bool = True):
     if os.getenv("MCP_ENABLED", "false").lower() != "true":
         raise HTTPException(503, "MCP is disabled on this deployment until an outbound network security gateway is configured.")
     if os.getenv("MCP_EGRESS_GUARD", "false").lower() != "true":
-        raise HTTPException(503, "MCP is locked until the host has network-level outbound protections against private-network access, DNS rebinding and redirects.")
+        raise HTTPException(503, "MCP is locked until the outbound security gateway has been verified.")
+    proxy = os.getenv("MCP_EGRESS_PROXY", "").strip()
+    parsed_proxy = urlparse(proxy)
+    if parsed_proxy.scheme != "https" or not parsed_proxy.hostname or parsed_proxy.username or parsed_proxy.password:
+        raise HTTPException(503, "MCP_EGRESS_PROXY must be an HTTPS gateway URL without embedded credentials.")
 
 def checked_url(value):
     parsed = urlparse(value)
     if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
         raise HTTPException(400, "Use a public HTTPS MCP URL without embedded credentials.")
-    host = parsed.hostname.lower()
-    if host == "localhost" or host.endswith(".local"):
+    if parsed.port not in (None, 443):
+        raise HTTPException(400, "Only standard HTTPS port 443 is allowed for MCP servers.")
+    if parsed.fragment:
+        raise HTTPException(400, "MCP URLs must not contain fragments.")
+    host = parsed.hostname.lower().rstrip(".")
+    blocked_suffixes = (".localhost", ".local", ".internal", ".home.arpa", ".test", ".invalid", ".example")
+    if host in {"localhost", "localhost.localdomain"} or host.endswith(blocked_suffixes):
         raise HTTPException(400, "Local/private MCP hosts are blocked.")
     try:
-        if not ipaddress.ip_address(host).is_global:
-            raise HTTPException(400, "Private IP addresses are blocked.")
+        addresses = [ipaddress.ip_address(host)]
     except ValueError:
         try:
-            addresses = socket.getaddrinfo(host, parsed.port or 443, type=socket.SOCK_STREAM)
-        except OSError:
+            addresses = [ipaddress.ip_address(item[4][0]) for item in socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)]
+        except (OSError, ValueError):
             raise HTTPException(400, "MCP hostname could not be resolved.")
-        if any(not ipaddress.ip_address(a[4][0]).is_global for a in addresses):
-            raise HTTPException(400, "MCP hostname resolves to a private address.")
+    if not addresses or any(not address.is_global for address in addresses):
+        raise HTTPException(400, "MCP hostname must resolve only to public IP addresses.")
     return value
+
+def make_http_client_factory(token, proxy_url):
+    # trust_env=False prevents ambient proxy variables from bypassing the configured gateway.
+    # The gateway itself must block private, loopback, link-local and metadata destinations
+    # after DNS resolution, and must reject unsafe redirects.
+    def factory(**kwargs):
+        return httpx.AsyncClient(
+            headers=kwargs.get("headers"),
+            auth=kwargs.get("auth"),
+            timeout=httpx.Timeout(30.0, read=60.0),
+            proxy=proxy_url,
+            follow_redirects=False,
+            trust_env=False,
+            limits=httpx.Limits(max_connections=10, max_keepalive_connections=5),
+        )
+    return factory
 
 def auth_headers(token):
     if not token:
@@ -59,8 +84,9 @@ def auth_headers(token):
 @router.post("/tools")
 async def discover(body: ConnectBody, request: Request, db: Session = Depends(get_db)):
     authorize(request, db)
+    proxy = os.environ["MCP_EGRESS_PROXY"].strip()
     try:
-        async with streamablehttp_client(checked_url(body.url), headers=auth_headers(body.bearer_token), timeout=timedelta(seconds=20), sse_read_timeout=timedelta(seconds=30)) as (read, write, _):
+        async with streamablehttp_client(checked_url(body.url), headers=auth_headers(body.bearer_token), timeout=timedelta(seconds=20), sse_read_timeout=timedelta(seconds=30), httpx_client_factory=make_http_client_factory(body.bearer_token, proxy)) as (read, write, _):
             async with ClientSession(read, write) as session:
                 await session.initialize()
                 result = await session.list_tools()
@@ -73,8 +99,9 @@ async def discover(body: ConnectBody, request: Request, db: Session = Depends(ge
 @router.post("/call")
 async def call_tool(body: CallBody, request: Request, db: Session = Depends(get_db)):
     authorize(request, db)
+    proxy = os.environ["MCP_EGRESS_PROXY"].strip()
     try:
-        async with streamablehttp_client(checked_url(body.url), headers=auth_headers(body.bearer_token), timeout=timedelta(seconds=20), sse_read_timeout=timedelta(seconds=60)) as (read, write, _):
+        async with streamablehttp_client(checked_url(body.url), headers=auth_headers(body.bearer_token), timeout=timedelta(seconds=20), sse_read_timeout=timedelta(seconds=60), httpx_client_factory=make_http_client_factory(body.bearer_token, proxy)) as (read, write, _):
             async with ClientSession(read, write) as session:
                 await session.initialize()
                 tools = await session.list_tools()
