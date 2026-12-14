@@ -245,17 +245,28 @@ def refund_image_action(user, db):
         db.commit()
 
 def get_image_client():
-    api_key = os.getenv("IMAGE_API_KEY", "")
-    base_url = os.getenv("IMAGE_API_BASE_URL") or None
+    api_key = os.getenv("IMAGE_API_KEY") or os.getenv("AI_API_KEY", "")
+    base_url = os.getenv("IMAGE_API_BASE_URL") or os.getenv("AI_BASE_URL") or None
     if not api_key:
-        raise HTTPException(503, "Image AI is not configured. Set IMAGE_API_KEY in private hosting settings.")
+        raise HTTPException(503, "Image AI is not configured. Add an image-capable provider key in private hosting settings.")
     return AsyncOpenAI(api_key=api_key, base_url=base_url, timeout=120.0)
+
+def image_provider_settings():
+    api_key = os.getenv("IMAGE_API_KEY") or os.getenv("AI_API_KEY", "")
+    base_url = (os.getenv("IMAGE_API_BASE_URL") or os.getenv("AI_BASE_URL") or "https://api.openai.com/v1").rstrip("/")
+    is_openrouter = "openrouter.ai" in base_url.lower()
+    endpoint = os.getenv("IMAGE_API_ENDPOINT") or (base_url + "/images" if is_openrouter else base_url + "/images/generations")
+    model = os.getenv("IMAGE_GENERATION_MODEL") or ("google/gemini-3.1-flash-image" if is_openrouter else "gpt-image-1")
+    return api_key, endpoint, model, is_openrouter
 
 @app.get("/api/images/usage")
 async def image_usage(request: Request, db: Session = Depends(get_db)):
     user = current_user(request, db)
     state = image_usage_state(user, db)
-    return {**state, "pro_price": "$2/month", "checkout_available": False}
+    image_key, image_endpoint, image_model, is_openrouter = image_provider_settings()
+    return {**state, "pro_price": "$2/month", "checkout_available": False,
+            "generation_configured": bool(image_key), "generation_provider": "OpenRouter" if is_openrouter else "OpenAI-compatible",
+            "generation_model": image_model if image_key else None}
 
 @app.post("/api/images/analyze")
 async def analyze_image(request: Request, file: UploadFile = File(...), db: Session = Depends(get_db)):
@@ -297,16 +308,32 @@ async def generate_image(body: dict, request: Request, db: Session = Depends(get
         raise HTTPException(422, "Enter an image prompt up to 1,200 characters.")
     client = get_image_client()
     usage = consume_image_action(user, db)
-    model = os.getenv("IMAGE_GENERATION_MODEL", "gpt-image-1")
+    api_key, endpoint, model, is_openrouter = image_provider_settings()
     try:
-        result = await client.images.generate(model=model, prompt=prompt, size="1024x1024")
-        image_data = result.data[0].b64_json if result.data else None
-        if not image_data:
-            raise ValueError("No image data returned")
+        import httpx
+        payload = {"model": model, "prompt": prompt}
+        if is_openrouter:
+            payload["response_format"] = "url"
+        else:
+            payload.update({"size": "1024x1024", "response_format": "b64_json"})
+        async with httpx.AsyncClient(timeout=httpx.Timeout(120.0), trust_env=False) as http:
+            response = await http.post(endpoint, headers={"Authorization": "Bearer " + api_key,
+                "Content-Type": "application/json"}, json=payload)
+            response.raise_for_status()
+            result = response.json()
+        item = (result.get("data") or [{}])[0]
+        image_url = item.get("url")
+        image_data = item.get("b64_json")
+        if image_data:
+            image_value = "data:" + (item.get("media_type") or "image/png") + ";base64," + image_data
+        elif image_url and image_url.startswith("https://"):
+            image_value = image_url
+        else:
+            raise ValueError("Provider returned no supported image output")
     except Exception as exc:
         refund_image_action(user, db)
-        raise HTTPException(502, "Image generation failed. Check your image provider, model access and billing settings.") from exc
-    return {"image": "data:image/png;base64," + image_data, "usage": usage}
+        raise HTTPException(502, "Image generation failed. Check the configured image model, provider access and available credits.") from exc
+    return {"image": image_value, "usage": usage, "model": model}
 
 @app.post("/api/chat")
 async def chat(body: ChatRequest, request: Request, db: Session = Depends(get_db)):
