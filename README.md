@@ -5,7 +5,7 @@ CheezyT is a mobile-friendly AI workspace for chat, coding, homework and manuall
 ## Current features
 - Responsive dark-purple web app that can be installed from Safari on iPhone.
 - Chat, coding and homework modes using an OpenAI-compatible AI provider.
-- Username/password accounts with Argon2 password hashing and signed, HttpOnly session cookies.
+- Username/password accounts and optional Google OpenID Connect sign-in, with Argon2 password hashing and signed, HttpOnly session cookies.
 - Server-side conversation storage and per-account conversation isolation.
 - Conversation history follows the account across devices when the same hosted database is configured.
 - CSRF token checks, same-site session cookies, login/register throttling and private server-side API keys.
@@ -42,9 +42,19 @@ Open http://127.0.0.1:8000. The local SQLite database is created automatically.
 ## Accounts and cloud conversations
 Create an account with a username (3–24 letters, numbers or underscores) and a password of at least 10 characters. Passwords are hashed with Argon2. Sessions use signed HttpOnly cookies, SameSite=Strict, and CSRF checks. Conversations are stored server-side and filtered by the signed-in account.
 
-There is currently no email collection, email verification, password reset or account recovery. If a user loses their password, the account cannot currently be recovered. Do not reuse a password from another service. A production launch should add a carefully designed recovery process before onboarding real users.
+Google sign-in is optional and requires the app owner to configure a Google OAuth web client. Existing username/password accounts continue to work. Google identities are linked by their stable Google subject ID; the app does not silently merge an existing username account by email. Do not reuse a password from another service. A production launch should add a carefully designed recovery process before onboarding real users.
 
 For cross-device sync, configure the same durable PostgreSQL `DATABASE_URL` on the deployed service. SQLite is suitable for local development, not multi-instance hosting. Use a managed database with backups and persistent storage. Do not deploy with a missing or ephemeral database URL if you need durable conversations.
+
+## Google sign-in setup
+
+1. In Google Cloud Console, create or select a project and configure the OAuth consent screen.
+2. Create an OAuth client with application type **Web application**.
+3. Add the exact deployed callback URL to **Authorized redirect URIs**: `https://YOUR-SERVICE.onrender.com/api/auth/google/callback`.
+4. In Render → CheezyT service → Environment, set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `GOOGLE_REDIRECT_URI` to the values from Google Cloud. The redirect URI must exactly match the authorized URI.
+5. Redeploy the service. The Google button will then start the secure OpenID Connect flow.
+
+Keep the client secret private. Never paste it into chat, frontend code, or a Git commit. Google sign-in creates a separate CheezyT account; if the same email already belongs to a username/password account, sign in to that account using its existing method. Password reset is a separate feature and is not included in this Google sign-in slice.
 
 ## Render deployment
 The repository includes `render.yaml` as a deployment blueprint:
