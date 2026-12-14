@@ -259,14 +259,37 @@ def image_provider_settings():
     model = os.getenv("IMAGE_GENERATION_MODEL") or ("google/gemini-3.1-flash-image" if is_openrouter else "gpt-image-1")
     return api_key, endpoint, model, is_openrouter
 
+def cloudflare_image_settings():
+    account_id = os.getenv("CLOUDFLARE_ACCOUNT_ID", "").strip()
+    api_token = os.getenv("CLOUDFLARE_API_TOKEN", "").strip()
+    model = os.getenv("CLOUDFLARE_IMAGE_MODEL", "@cf/black-forest-labs/flux-1-schnell").strip()
+    if not account_id or not api_token or not __import__("re").fullmatch(r"[A-Fa-f0-9]{32}", account_id):
+        return None
+    from urllib.parse import quote
+    endpoint = "https://api.cloudflare.com/client/v4/accounts/" + account_id + "/ai/run/" + quote(model, safe="@/-")
+    return {"provider": "Cloudflare Workers AI", "api_key": api_token, "endpoint": endpoint, "model": model}
+
+def image_generation_provider_settings():
+    cloudflare = cloudflare_image_settings()
+    if cloudflare:
+        return cloudflare
+    api_key, endpoint, model, is_openrouter = image_provider_settings()
+    return {
+        "provider": "OpenRouter" if is_openrouter else "OpenAI-compatible",
+        "api_key": api_key,
+        "endpoint": endpoint,
+        "model": model,
+    }
+
 @app.get("/api/images/usage")
 async def image_usage(request: Request, db: Session = Depends(get_db)):
     user = current_user(request, db)
     state = image_usage_state(user, db)
-    image_key, image_endpoint, image_model, is_openrouter = image_provider_settings()
+    generation = image_generation_provider_settings()
     return {**state, "pro_price": "$2/month", "checkout_available": False,
-            "generation_configured": bool(image_key), "generation_provider": "OpenRouter" if is_openrouter else "OpenAI-compatible",
-            "generation_model": image_model if image_key else None}
+            "generation_configured": bool(generation["api_key"]),
+            "generation_provider": generation["provider"],
+            "generation_model": generation["model"] if generation["api_key"] else None}
 
 @app.post("/api/images/analyze")
 async def analyze_image(request: Request, file: UploadFile = File(...), db: Session = Depends(get_db)):
@@ -306,34 +329,52 @@ async def generate_image(body: dict, request: Request, db: Session = Depends(get
     prompt = str(body.get("prompt", "")).strip()
     if not prompt or len(prompt) > 1200:
         raise HTTPException(422, "Enter an image prompt up to 1,200 characters.")
-    client = get_image_client()
+    generation = image_generation_provider_settings()
+    if not generation["api_key"]:
+        raise HTTPException(503, "Image generation is not configured. Add Cloudflare Workers AI account settings in private hosting settings.")
     usage = consume_image_action(user, db)
-    api_key, endpoint, model, is_openrouter = image_provider_settings()
     try:
         import httpx
-        payload = {"model": model, "prompt": prompt}
-        if is_openrouter:
-            payload["response_format"] = "url"
+        headers = {"Authorization": "Bearer " + generation["api_key"], "Content-Type": "application/json"}
+        if generation["provider"] == "Cloudflare Workers AI":
+            payload = {"prompt": prompt, "steps": 4}
+            async with httpx.AsyncClient(timeout=httpx.Timeout(120.0), trust_env=False) as http:
+                response = await http.post(generation["endpoint"], headers=headers, json=payload)
+                response.raise_for_status()
+                result = response.json()
+            image_data = (result.get("result") or {}).get("image")
+            if not isinstance(image_data, str) or not image_data:
+                raise ValueError("Cloudflare returned no image data")
+            image_value = "data:image/jpeg;base64," + image_data
         else:
-            payload.update({"size": "1024x1024", "response_format": "b64_json"})
-        async with httpx.AsyncClient(timeout=httpx.Timeout(120.0), trust_env=False) as http:
-            response = await http.post(endpoint, headers={"Authorization": "Bearer " + api_key,
-                "Content-Type": "application/json"}, json=payload)
-            response.raise_for_status()
-            result = response.json()
-        item = (result.get("data") or [{}])[0]
-        image_url = item.get("url")
-        image_data = item.get("b64_json")
-        if image_data:
-            image_value = "data:" + (item.get("media_type") or "image/png") + ";base64," + image_data
-        elif image_url and image_url.startswith("https://"):
-            image_value = image_url
-        else:
-            raise ValueError("Provider returned no supported image output")
+            payload = {"model": generation["model"], "prompt": prompt}
+            is_openrouter = generation["provider"] == "OpenRouter"
+            if is_openrouter:
+                payload["response_format"] = "url"
+            else:
+                payload.update({"size": "1024x1024", "response_format": "b64_json"})
+            async with httpx.AsyncClient(timeout=httpx.Timeout(120.0), trust_env=False) as http:
+                response = await http.post(generation["endpoint"], headers=headers, json=payload)
+                response.raise_for_status()
+                result = response.json()
+            item = (result.get("data") or [{}])[0]
+            image_url = item.get("url")
+            image_data = item.get("b64_json")
+            if image_data:
+                image_value = "data:" + (item.get("media_type") or "image/png") + ";base64," + image_data
+            elif image_url and image_url.startswith("https://"):
+                image_value = image_url
+            else:
+                raise ValueError("Provider returned no supported image output")
+    except httpx.HTTPStatusError as exc:
+        refund_image_action(user, db)
+        if generation["provider"] == "Cloudflare Workers AI" and exc.response.status_code == 429:
+            raise HTTPException(429, "Cloudflare's free daily AI allowance has been reached. It resets at 00:00 UTC.") from exc
+        raise HTTPException(502, "Image generation failed. Check the provider token, model access and available free allowance.") from exc
     except Exception as exc:
         refund_image_action(user, db)
-        raise HTTPException(502, "Image generation failed. Check the configured image model, provider access and available credits.") from exc
-    return {"image": image_value, "usage": usage, "model": model}
+        raise HTTPException(502, "Image generation failed. Check the configured image provider and model.") from exc
+    return {"image": image_value, "usage": usage, "model": generation["model"], "provider": generation["provider"]}
 
 @app.post("/api/chat")
 async def chat(body: ChatRequest, request: Request, db: Session = Depends(get_db)):
