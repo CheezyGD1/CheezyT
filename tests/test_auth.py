@@ -11,7 +11,7 @@ def create_account(client, username):
     response = client.post(
         "/api/auth/register",
         headers={"X-CSRF-Token": token},
-        json={"username": username, "password": "correct-horse-42"},
+        json={"username": username, "password": "correct-horse-42", "email": username + "@example.com"},
     )
     assert response.status_code == 200, response.text
     return response.json()["user"]
@@ -29,7 +29,7 @@ def test_registration_requires_csrf():
     client.get("/api/auth/csrf")
     response = client.post(
         "/api/auth/register",
-        json={"username": "csrf_" + uuid4().hex[:8], "password": "correct-horse-42"},
+        json={"username": "csrf_" + uuid4().hex[:8], "password": "correct-horse-42", "email": uuid4().hex[:8] + "@example.com"},
     )
     assert response.status_code == 403
 
@@ -46,3 +46,34 @@ def test_conversations_are_isolated_between_accounts():
     create_account(second_client, "second_" + uuid4().hex[:8])
     response = second_client.get("/api/conversations/" + conversation_id)
     assert response.status_code == 404
+
+
+def test_password_recovery_response_does_not_disclose_accounts():
+    client = TestClient(app)
+    token = client.get("/api/auth/csrf").json()["csrf_token"]
+    response = client.post(
+        "/api/auth/forgot-password",
+        headers={"X-CSRF-Token": token},
+        json={"email": "not-registered@example.com"},
+    )
+    assert response.status_code == 200
+    assert "If that address belongs" in response.json()["message"]
+
+
+def test_invalid_password_reset_token_is_rejected():
+    client = TestClient(app)
+    token = client.get("/api/auth/csrf").json()["csrf_token"]
+    response = client.post(
+        "/api/auth/reset-password",
+        headers={"X-CSRF-Token": token},
+        json={"token": "not-a-real-reset-token-123456789", "password": "a-new-secure-password"},
+    )
+    assert response.status_code == 400
+
+
+def test_billing_status_is_account_scoped_and_defaults_to_free():
+    client = TestClient(app)
+    create_account(client, "billing_" + uuid4().hex[:8])
+    response = client.get("/api/billing/status")
+    assert response.status_code == 200
+    assert response.json()["plan"] == "free"
