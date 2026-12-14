@@ -92,3 +92,13 @@ body{background:radial-gradient(ellipse at 52% -25%,#29200a 0,transparent 48%),#
 :root[data-theme="light"] .sidebar,:root[data-theme="light"] header,:root[data-theme="light"] .composer,:root[data-theme="light"] .message.assistant,:root[data-theme="light"] .mcp-card,:root[data-theme="light"] .settings-panel{background:#fffdf4;color:#211b0b;border-color:#e6dba9}
 :root[data-theme="light"] .composer textarea{color:#211b0b}
 :root[data-theme="light"] .settings-panel select,:root[data-theme="light"] .auth-card input{background:#fff;color:#211b0b}
+
+
+/* Expanded chat attachment picker */
+.composer{position:relative}
+.attachment-menu{position:absolute;left:12px;bottom:calc(100% + 10px);z-index:12;display:grid;gap:5px;min-width:210px;padding:9px;background:#11100b;border:1px solid #665315;border-radius:14px;box-shadow:0 12px 35px #0009}
+.attachment-menu button{width:100%;height:auto;padding:11px 13px;border:0;border-radius:9px;background:transparent;color:#fff3c4;text-align:left;font:inherit;font-size:13px;cursor:pointer}
+.attachment-menu button:hover{background:#29220d;color:#ffe36a}
+:root[data-theme="light"] .attachment-menu{background:#fffdf4;border-color:#d9c77a}
+:root[data-theme="light"] .attachment-menu button{color:#342a0d}
+:root[data-theme="light"] .attachment-menu button:hover{background:#f8f0cf}
