@@ -48,3 +48,47 @@
 .pro-button:disabled{opacity:.45;cursor:not-allowed}
 #auth-email{margin-bottom:7px}
 @media(max-width:700px){.pro-actions{width:100%}}
+
+
+/* CheezyT signature look: warm cheese yellow on near-black. */
+:root{color-scheme:dark;background:#080808;color:#f8f5e8}
+body{background:radial-gradient(ellipse at 52% -25%,#29200a 0,transparent 48%),#080808;color:#f8f5e8}
+.sidebar{background:#0b0b0b;border-color:#28230f}
+.brand{color:#ffe05a}
+.logo{width:36px;height:36px;object-fit:contain;border-radius:9px;background:#090909;box-shadow:0 0 0 1px #5d4b0d}
+.hero-logo{display:grid;place-items:center;background:#090909;border:1px solid #5d4b0d;box-shadow:0 8px 30px #facc1530;overflow:hidden}
+.hero-logo img{width:100%;height:100%;object-fit:cover}
+.eyebrow{color:#facc15}
+.welcome h1 span{background:linear-gradient(90deg,#fff0a3,#facc15 65%,#e9a900);background-clip:text;color:transparent}
+.new-chat,.composer,.suggestions button,.message.assistant,.mcp-card,.auth-card,.settings-panel{background:#11100b;border-color:#3b3217}
+.nav.active,.nav:hover{background:#29220d;color:#ffe36a}
+.nav{color:#b9b19a}
+.primary,.composer button{background:#facc15;color:#111;font-weight:800}
+.primary:hover,.composer button:hover{background:#ffe36a}
+.composer-wrap{background:linear-gradient(transparent,#080808 20%)}
+.composer textarea{color:#fff9df}
+.composer{border-color:#5a4a18}
+.composer button{color:#111}
+.settings-btn,.attach-btn{background:#171408;border-color:#665315;color:#ffe36a}
+.suggestions button{color:#facc15}
+.suggestions span{color:#f8f1d4}
+.message.user{background:#29220d;border-color:#665315}
+.status{color:#b7ad8a}
+.status i{background:#facc15}
+.auth-screen{background:radial-gradient(ellipse at 50% 0%,#2b2208 0,transparent 55%),#080808}
+.auth-card{border-color:#5a4a18}
+.auth-card label,.mcp-form label,.image-workspace label{color:#f1dfa0}
+.auth-card input,.mcp-form input,.tool-args,.image-workspace textarea,.image-workspace input[type=file]{background:#090909;border-color:#554515;color:#fff8dc}
+.text-button{color:#facc15}
+.settings-panel select{background:#090909;border-color:#554515;color:#fff8dc}
+.settings-close{background:#29220d;color:#ffe36a}
+.image-quota,.image-tabs .image-tab{background:#191608;border-color:#554515;color:#ffe36a}
+.image-tab.active{background:#3a300d;border-color:#d4a900;color:#fff0a3}
+.pro-card{background:linear-gradient(120deg,#29220d,#11100b);border-color:#9a7914}
+.pro-mark{background:#5b470b;color:#fff0a3}
+.pro-button{background:#facc15;color:#111}
+:root[data-accent="yellow"] .logo,:root[data-accent="yellow"] .hero-logo,:root[data-accent="yellow"] .composer button{background:#080808}
+:root[data-theme="light"] body{background:#fffdf4;color:#211b0b}
+:root[data-theme="light"] .sidebar,:root[data-theme="light"] header,:root[data-theme="light"] .composer,:root[data-theme="light"] .message.assistant,:root[data-theme="light"] .mcp-card,:root[data-theme="light"] .settings-panel{background:#fffdf4;color:#211b0b;border-color:#e6dba9}
+:root[data-theme="light"] .composer textarea{color:#211b0b}
+:root[data-theme="light"] .settings-panel select,:root[data-theme="light"] .auth-card input{background:#fff;color:#211b0b}
