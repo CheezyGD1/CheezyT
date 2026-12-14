@@ -1,6 +1,7 @@
 import hashlib
 import os
 import secrets
+import re
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -109,3 +110,68 @@ async def verify_email(token: str, request: Request, db: Session = Depends(get_d
     db.delete(row)
     db.commit()
     return {"verified": True, "message": "Email verified. You can now use password recovery."}
+
+
+class EmailUpdateBody(BaseModel):
+    email: str = Field(min_length=5, max_length=320)
+
+
+def _signed_in_user(request: Request, db: Session) -> User:
+    user_id = request.session.get("user_id")
+    user = db.get(User, user_id) if user_id else None
+    if not user or request.session.get("sv", 0) != user.session_version:
+        raise HTTPException(401, "Sign in to update your email.")
+    return user
+
+
+@router.post("/email")
+async def update_account_email(body: EmailUpdateBody, request: Request, db: Session = Depends(get_db)):
+    csrf_check(request)
+    user = _signed_in_user(request, db)
+    email = body.email.strip().lower()
+    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+        raise HTTPException(422, "Enter a valid email address.")
+    existing = db.scalar(select(User).where(User.email == email, User.id != user.id))
+    if existing:
+        raise HTTPException(409, "That email is already linked to another account.")
+    user.email = email
+    user.email_verified = False
+    db.commit()
+    token = _issue_token(db, user, "verify")
+    base = _base_url()
+    try:
+        send_account_email(
+            email,
+            "Verify your CheezyT email",
+            "Verify your CheezyT email within 24 hours:\n\n"
+            + base + "/api/auth/verify-email?token=" + token,
+        )
+    except Exception as exc:
+        db.execute(delete(AccountToken).where(AccountToken.user_id == user.id, AccountToken.purpose == "verify"))
+        db.commit()
+        raise HTTPException(503, "Email delivery is not configured. Ask the app owner to configure SMTP, then try again.") from exc
+    return {"message": "Verification email sent. Open the link in that email to verify this address."}
+
+
+@router.post("/resend-verification")
+async def resend_verification(request: Request, db: Session = Depends(get_db)):
+    csrf_check(request)
+    user = _signed_in_user(request, db)
+    rate_limit(request, "verify:" + str(user.id), 3, 900)
+    if not user.email:
+        raise HTTPException(409, "Add an email address to your account first.")
+    if user.email_verified:
+        return {"message": "This email address is already verified."}
+    token = _issue_token(db, user, "verify")
+    try:
+        send_account_email(
+            user.email,
+            "Verify your CheezyT email",
+            "Verify your CheezyT email within 24 hours:\n\n"
+            + _base_url() + "/api/auth/verify-email?token=" + token,
+        )
+    except Exception as exc:
+        db.execute(delete(AccountToken).where(AccountToken.user_id == user.id, AccountToken.purpose == "verify"))
+        db.commit()
+        raise HTTPException(503, "Email delivery is not configured. Ask the app owner to configure SMTP.") from exc
+    return {"message": "A new verification email has been sent."}
