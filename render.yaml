@@ -37,6 +37,8 @@ services:
         value: "false"
       - key: MCP_EGRESS_PROXY
         sync: false
+      - key: MCP_EGRESS_PROXY_TOKEN
+        sync: false
       - key: APP_BASE_URL
         value: https://cheezyt-staging.onrender.com
       - key: GOOGLE_CLIENT_ID
