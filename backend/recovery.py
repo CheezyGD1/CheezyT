@@ -131,6 +131,8 @@ async def update_account_email(body: EmailUpdateBody, request: Request, db: Sess
     email = body.email.strip().lower()
     if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
         raise HTTPException(422, "Enter a valid email address.")
+    if user.google_sub and email != user.email:
+        raise HTTPException(409, "This account uses Google sign-in. Change the email on your Google account first.")
     existing = db.scalar(select(User).where(User.email == email, User.id != user.id))
     if existing:
         raise HTTPException(409, "That email is already linked to another account.")
