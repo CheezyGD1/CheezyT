@@ -31,7 +31,7 @@ def _issue_token(db: Session, user: User, purpose: str) -> str:
         user_id=user.id,
         token_hash=_token_hash(raw),
         purpose=purpose,
-        expires_at=datetime.now(timezone.utc) + timedelta(minutes=30),
+        expires_at=datetime.now(timezone.utc) + (timedelta(hours=24) if purpose == "verify" else timedelta(minutes=30)),
     ))
     db.commit()
     return raw
