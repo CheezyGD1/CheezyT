@@ -94,9 +94,11 @@ The repository includes `render.yaml` as a deployment blueprint. It includes opt
 I cannot deploy the service without access to your hosting account and its database/provider configuration. GitHub code changes alone do not make the app live.
 
 ## MCP security
-MCP connections are disabled by default. The URL validation in the app is only a secondary check, not a complete SSRF defense. Do not enable MCP on a public service unless the hosting environment has a real outbound network security gateway that blocks private/loopback/link-local/metadata networks after DNS resolution, prevents DNS rebinding and validates redirect destinations. Only then set `MCP_ENABLED=true` and `MCP_EGRESS_GUARD=true`. These flags are an operator assertion, not a substitute for the gateway itself.
+MCP connections are disabled by default. The app now requires an HTTPS outbound gateway URL in the private `MCP_EGRESS_PROXY` setting and routes MCP HTTP traffic through that proxy with environment proxy settings disabled. It also applies secondary URL checks: HTTPS only, standard port 443, no embedded URL credentials, no local hostnames, and DNS results must be public IP addresses.
 
-MCP requires a trusted public HTTPS Streamable HTTP server. Each tool call is manually reviewed and confirmed. Do not paste tokens for servers you do not trust.
+**The proxy is the actual security boundary.** It must independently resolve each destination and block loopback, private, link-local, multicast, reserved and cloud-metadata addresses for both IPv4 and IPv6; pin the validated DNS result to the actual connection to prevent DNS rebinding; restrict CONNECT to port 443; and reject redirects to a different origin. A generic forward proxy without these destination controls is not sufficient. Do not set `MCP_EGRESS_GUARD=true` or `MCP_ENABLED=true` until the gateway has been deployed and these protections have been verified. The Render blueprint keeps both flags false and exposes `MCP_EGRESS_PROXY` as a private, unsynced setting.
+
+The MCP SDK dependency is pinned to the patched 1.x line to address a cross-origin redirect issue. MCP requires a trusted public HTTPS Streamable HTTP server. Each tool call is manually reviewed and confirmed. Never paste tokens for servers you do not trust.
 
 ## CI and production readiness
 GitHub Actions validates Python compilation, app import/API route registration and frontend JavaScript syntax. These checks do not replace real deployment, database migration, provider, browser or MCP end-to-end tests.
