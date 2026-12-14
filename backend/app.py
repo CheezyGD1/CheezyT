@@ -19,7 +19,7 @@ from docx import Document
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select, desc
 from sqlalchemy.orm import Session
-from backend.db import get_db, User, Conversation, Message
+from backend.db import get_db, User, Conversation, Message, ImageUsage
 from backend.auth import router as auth_router, csrf_check
 from backend.mcp_routes import router as mcp_router
 production = bool(os.getenv("RENDER") or os.getenv("RAILWAY_ENVIRONMENT") or os.getenv("FLY_APP_NAME"))
@@ -153,6 +153,101 @@ async def extract_file(request: Request, file: UploadFile = File(...), db: Sessi
     if not extracted.strip():
         raise HTTPException(422, "No readable text was found in this file.")
     return {"filename": Path(file.filename or "upload").name[:160], "text": extracted[:10000], "truncated": len(extracted) > 10000}
+
+
+IMAGE_MIME_TYPES = {"image/jpeg", "image/png", "image/webp"}
+FREE_IMAGE_DAILY_LIMIT = 10
+PRO_IMAGE_MONTHLY_LIMIT = 500
+
+def image_plan(user):
+    return "pro" if user.plan == "pro" else "free"
+
+def image_period(plan):
+    now = datetime.now(timezone.utc)
+    return now.strftime("m:%Y-%m") if plan == "pro" else now.strftime("d:%Y-%m-%d")
+
+def image_usage_state(user, db):
+    plan = image_plan(user)
+    key = image_period(plan)
+    row = db.scalar(select(ImageUsage).where(ImageUsage.user_id == user.id, ImageUsage.period_key == key))
+    used = row.count if row else 0
+    limit = PRO_IMAGE_MONTHLY_LIMIT if plan == "pro" else FREE_IMAGE_DAILY_LIMIT
+    return {"plan": plan, "used": used, "limit": limit, "remaining": max(0, limit-used), "resets": "next month" if plan == "pro" else "tomorrow"}
+
+def consume_image_action(user, db):
+    state = image_usage_state(user, db)
+    if state["remaining"] <= 0:
+        raise HTTPException(429, detail={"message": "Image limit reached.", "plan": state["plan"], "used": state["used"], "limit": state["limit"], "resets": state["resets"]})
+    key = image_period(state["plan"])
+    row = db.scalar(select(ImageUsage).where(ImageUsage.user_id == user.id, ImageUsage.period_key == key))
+    if row:
+        row.count += 1
+    else:
+        db.add(ImageUsage(user_id=user.id, period_key=key, count=1))
+    db.commit()
+    return image_usage_state(user, db)
+
+def get_image_client():
+    api_key = os.getenv("IMAGE_API_KEY", "")
+    base_url = os.getenv("IMAGE_API_BASE_URL") or None
+    if not api_key:
+        raise HTTPException(503, "Image AI is not configured. Set IMAGE_API_KEY in private hosting settings.")
+    return AsyncOpenAI(api_key=api_key, base_url=base_url, timeout=120.0)
+
+@app.get("/api/images/usage")
+async def image_usage(request: Request, db: Session = Depends(get_db)):
+    user = current_user(request, db)
+    state = image_usage_state(user, db)
+    return {**state, "pro_price": "$2/month", "checkout_available": False}
+
+@app.post("/api/images/analyze")
+async def analyze_image(request: Request, file: UploadFile = File(...), db: Session = Depends(get_db)):
+    csrf_check(request)
+    user = current_user(request, db)
+    if file.content_type not in IMAGE_MIME_TYPES:
+        raise HTTPException(415, "Upload a JPG, PNG, or WebP image.")
+    raw = await file.read(8 * 1024 * 1024 + 1)
+    if len(raw) > 8 * 1024 * 1024:
+        raise HTTPException(413, "Images must be 8 MB or smaller.")
+    if not raw:
+        raise HTTPException(422, "The image is empty.")
+    client = get_image_client()
+    import base64
+    data_url = "data:" + file.content_type + ";base64," + base64.b64encode(raw).decode("ascii")
+    model = os.getenv("IMAGE_VISION_MODEL", "gpt-4o-mini")
+    try:
+        result = await client.chat.completions.create(
+            model=model,
+            messages=[{"role":"user","content":[
+                {"type":"text","text":"Describe this image and answer helpfully. Do not infer sensitive personal traits or identify people."},
+                {"type":"image_url","image_url":{"url":data_url}}
+            ]}],
+            max_tokens=700
+        )
+        answer = result.choices[0].message.content or "I couldn't read this image."
+    except Exception as exc:
+        raise HTTPException(502, "Image understanding failed. Check the configured vision provider and model.") from exc
+    usage = consume_image_action(user, db)
+    return {"filename": Path(file.filename or "image").name[:120], "analysis": answer, "usage": usage}
+
+@app.post("/api/images/generate")
+async def generate_image(body: dict, request: Request, db: Session = Depends(get_db)):
+    csrf_check(request)
+    user = current_user(request, db)
+    prompt = str(body.get("prompt", "")).strip()
+    if not prompt or len(prompt) > 1200:
+        raise HTTPException(422, "Enter an image prompt up to 1,200 characters.")
+    client = get_image_client()
+    model = os.getenv("IMAGE_GENERATION_MODEL", "gpt-image-1")
+    try:
+        result = await client.images.generate(model=model, prompt=prompt, size="1024x1024")
+        image_data = result.data[0].b64_json if result.data else None
+        if not image_data:
+            raise ValueError("No image data returned")
+    except Exception as exc:
+        raise HTTPException(502, "Image generation failed. Check your image provider, model access and billing settings.") from exc
+    usage = consume_image_action(user, db)
+    return {"image": "data:image/png;base64," + image_data, "usage": usage}
 
 @app.post("/api/chat")
 async def chat(body: ChatRequest, request: Request, db: Session = Depends(get_db)):
