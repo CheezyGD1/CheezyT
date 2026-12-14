@@ -52,6 +52,18 @@ async def create_checkout(request: Request, db: Session = Depends(get_db)):
     if not price_id or not base_url:
         raise HTTPException(503, "Pro checkout is not configured. Ask the app owner to finish billing setup.")
     stripe = _stripe()
+    try:
+        configured_price = stripe.Price.retrieve(price_id)
+    except Exception as exc:
+        raise HTTPException(503, "The configured Pro price could not be verified.") from exc
+    recurring = configured_price.get("recurring") if hasattr(configured_price, "get") else None
+    if (
+        configured_price.get("unit_amount") != 200
+        or configured_price.get("currency") != "usd"
+        or not recurring
+        or recurring.get("interval") != "month"
+    ):
+        raise HTTPException(503, "The configured Pro price must be exactly USD $2 per month.")
     params = {
         "mode": "subscription",
         "line_items": [{"price": price_id, "quantity": 1}],
