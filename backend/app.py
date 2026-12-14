@@ -36,7 +36,7 @@ app.add_middleware(
     secret_key=session_secret,
     session_cookie="cheezyt_session",
     max_age=60 * 60 * 24 * 14,
-    same_site="strict",
+    same_site="lax",
     https_only=os.getenv("COOKIE_SECURE", "true" if production else "false").lower() == "true",
 )
 allowed_origins = [x.strip() for x in os.getenv("CORS_ORIGINS", "").split(",") if x.strip()]
