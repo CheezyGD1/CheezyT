@@ -9,8 +9,9 @@
 <body>
 <div id="auth-screen" class="auth-screen hidden">
   <div class="auth-card"><div class="hero-logo">C</div><p class="eyebrow">YOUR AI WORKSPACE</p><h1 id="auth-title">Welcome back</h1><p class="sub">Sign in to keep your conversations synced across devices.</p>
+  <button id="google-signin" class="google-button" type="button"><span aria-hidden="true">G</span> Continue with Google</button><p class="auth-divider">or continue with username</p>
   <form id="auth-form"><label for="auth-username">Username</label><input id="auth-username" minlength="3" maxlength="24" pattern="[A-Za-z0-9_]+" autocomplete="username" required><label for="auth-password">Password</label><input id="auth-password" type="password" minlength="10" maxlength="128" autocomplete="current-password" required><button class="primary" id="auth-submit" type="submit">Sign in</button></form>
-  <p id="auth-error" class="auth-error" role="alert"></p><button id="auth-toggle" class="text-button" type="button">Create a new account</button><p class="auth-note">Use a unique password. Password reset and email recovery are not available yet.</p></div>
+  <p id="auth-error" class="auth-error" role="alert"></p><button id="auth-toggle" class="text-button" type="button">Create a new account</button><p class="auth-note">Google sign-in requires setup by the app owner. Existing username accounts remain available.</p></div>
 </div>
 <div class="app">
 <aside class="sidebar" id="sidebar"><div class="brand"><span class="logo">C</span><span>CheezyT</span></div><button id="new-chat" class="new-chat">＋ New chat</button><div class="side-label">WORKSPACE</div><button class="nav active" data-mode="chat">◈ Chat</button><button class="nav" data-mode="code">⌘ Coding</button><button class="nav" data-mode="study">▤ Homework</button><button class="nav" data-mode="mcp">⌁ MCP connections</button><div class="side-label">RECENT CHATS</div><div id="conversation-list" class="conversation-list"></div><div class="side-bottom"><span id="account-name">Signed in</span><button id="logout" class="logout">Sign out</button></div></aside>
