@@ -134,6 +134,8 @@ async def update_account_email(body: EmailUpdateBody, request: Request, db: Sess
     existing = db.scalar(select(User).where(User.email == email, User.id != user.id))
     if existing:
         raise HTTPException(409, "That email is already linked to another account.")
+    previous_email = user.email
+    previous_verified = user.email_verified
     user.email = email
     user.email_verified = False
     db.commit()
@@ -147,6 +149,8 @@ async def update_account_email(body: EmailUpdateBody, request: Request, db: Sess
             + base + "/api/auth/verify-email?token=" + token,
         )
     except Exception as exc:
+        user.email = previous_email
+        user.email_verified = previous_verified
         db.execute(delete(AccountToken).where(AccountToken.user_id == user.id, AccountToken.purpose == "verify"))
         db.commit()
         raise HTTPException(503, "Email delivery is not configured. Ask the app owner to configure SMTP, then try again.") from exc
