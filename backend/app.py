@@ -1,4 +1,5 @@
 import os
+import re
 import secrets
 from pathlib import Path
 from dotenv import load_dotenv
@@ -263,23 +264,31 @@ def cloudflare_image_settings():
     account_id = os.getenv("CLOUDFLARE_ACCOUNT_ID", "").strip()
     api_token = os.getenv("CLOUDFLARE_API_TOKEN", "").strip()
     model = os.getenv("CLOUDFLARE_IMAGE_MODEL", "@cf/black-forest-labs/flux-1-schnell").strip()
-    if not account_id or not api_token or not __import__("re").fullmatch(r"[A-Fa-f0-9]{32}", account_id):
+    if not account_id or not api_token or not re.fullmatch(r"[A-Fa-f0-9]{32}", account_id):
         return None
     from urllib.parse import quote
     endpoint = "https://api.cloudflare.com/client/v4/accounts/" + account_id + "/ai/run/" + quote(model, safe="@/-")
     return {"provider": "Cloudflare Workers AI", "api_key": api_token, "endpoint": endpoint, "model": model}
 
 def image_generation_provider_settings():
-    cloudflare = cloudflare_image_settings()
-    if cloudflare:
-        return cloudflare
-    api_key, endpoint, model, is_openrouter = image_provider_settings()
-    return {
-        "provider": "OpenRouter" if is_openrouter else "OpenAI-compatible",
-        "api_key": api_key,
-        "endpoint": endpoint,
-        "model": model,
-    }
+    preferred = os.getenv("IMAGE_PROVIDER", "cloudflare").strip().lower()
+    if preferred == "cloudflare":
+        cloudflare = cloudflare_image_settings()
+        return cloudflare or {
+            "provider": "Cloudflare Workers AI",
+            "api_key": "",
+            "endpoint": "",
+            "model": os.getenv("CLOUDFLARE_IMAGE_MODEL", "@cf/black-forest-labs/flux-1-schnell").strip(),
+        }
+    if preferred in ("openrouter", "openai-compatible", "openai"):
+        api_key, endpoint, model, is_openrouter = image_provider_settings()
+        return {
+            "provider": "OpenRouter" if is_openrouter else "OpenAI-compatible",
+            "api_key": api_key,
+            "endpoint": endpoint,
+            "model": model,
+        }
+    return {"provider": "Cloudflare Workers AI", "api_key": "", "endpoint": "", "model": None}
 
 @app.get("/api/images/usage")
 async def image_usage(request: Request, db: Session = Depends(get_db)):
