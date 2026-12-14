@@ -305,6 +305,10 @@ async def chat(body: ChatRequest, request: Request, db: Session = Depends(get_db
 async def home():
     return FileResponse(ROOT / "index.html")
 
+@app.get("/assets/cheezyt-logo.svg", include_in_schema=False)
+async def brand_logo():
+    return FileResponse(ROOT / "assets" / "cheezyt-logo.svg", media_type="image/svg+xml")
+
 @app.get("/styles.css", include_in_schema=False)
 async def styles():
     return FileResponse(ROOT / "styles.css", media_type="text/css")
