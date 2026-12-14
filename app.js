@@ -161,6 +161,7 @@ function setMode(next) {
   $("#chat-view").classList.toggle("hidden", mode === "mcp" || mode === "images");
   $("#images-view").classList.toggle("hidden", mode !== "images");
   $("#mcp-view").classList.toggle("hidden", mode !== "mcp");
+  $(".composer-wrap").classList.toggle("hidden", mode === "images");
   document.querySelectorAll(".nav").forEach((b) => b.classList.toggle("active", b.dataset.mode === mode));
   $("#sidebar").classList.remove("open");
   promptBox.placeholder = mode === "code" ? "Describe the code you want to build or fix..." :
