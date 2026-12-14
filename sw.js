@@ -1,5 +1,5 @@
-const CACHE = "cheezyt-v2";
-const CORE_ASSETS = ["/", "/styles.css", "/app.js", "/manifest.webmanifest"];
+const CACHE = "cheezyt-v3";
+const CORE_ASSETS = ["/", "/styles.css", "/app.js", "/manifest.webmanifest", "/assets/cheezyt-logo.svg"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
