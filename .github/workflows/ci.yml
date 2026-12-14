@@ -31,8 +31,10 @@ jobs:
           paths = set(app.openapi()["paths"])
           required = {
               "/api/health", "/api/chat", "/api/auth/register",
-              "/api/auth/login", "/api/auth/me", "/api/conversations",
-              "/api/mcp/tools", "/api/mcp/call"
+              "/api/auth/login", "/api/auth/me", "/api/auth/forgot-password",
+              "/api/auth/reset-password", "/api/auth/verify-email", "/api/conversations",
+              "/api/billing/status", "/api/billing/checkout", "/api/billing/portal",
+              "/api/billing/webhook", "/api/mcp/tools", "/api/mcp/call"
           }
           missing = required - paths
           assert not missing, f"Missing API routes: {sorted(missing)}"
