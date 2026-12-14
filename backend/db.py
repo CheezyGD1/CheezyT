@@ -23,7 +23,15 @@ class User(Base):
     password_hash: Mapped[str] = mapped_column(String(255))
     email: Mapped[str | None] = mapped_column(String(320), nullable=True)
     google_sub: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    plan: Mapped[str] = mapped_column(String(16), default="free", nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+
+class ImageUsage(Base):
+    __tablename__ = "image_usage"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    period_key: Mapped[str] = mapped_column(String(16), index=True)
+    count: Mapped[int] = mapped_column(Integer, default=0)
 
 class Conversation(Base):
     __tablename__ = "conversations"
@@ -52,6 +60,8 @@ with engine.begin() as connection:
         connection.execute(text("ALTER TABLE users ADD COLUMN email VARCHAR(320)"))
     if "google_sub" not in columns:
         connection.execute(text("ALTER TABLE users ADD COLUMN google_sub VARCHAR(255)"))
+    if "plan" not in columns:
+        connection.execute(text("ALTER TABLE users ADD COLUMN plan VARCHAR(16) NOT NULL DEFAULT 'free'"))
     connection.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS uq_users_google_sub ON users (google_sub)"))
     connection.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS uq_users_email ON users (email)"))
 
