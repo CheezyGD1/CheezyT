@@ -38,7 +38,7 @@ def authorize(request: Request, db: Session, mutation: bool = True):
         proxy_port = parsed_proxy.port
     except ValueError:
         raise HTTPException(503, "MCP_EGRESS_PROXY is invalid.")
-    if parsed_proxy.scheme != "https" or not parsed_proxy.hostname or parsed_proxy.username or parsed_proxy.password or proxy_port not in (None, 443):
+    if parsed_proxy.scheme != "https" or not parsed_proxy.hostname or parsed_proxy.username or parsed_proxy.password or proxy_port not in (None, 443) or parsed_proxy.path not in ("", "/") or parsed_proxy.query or parsed_proxy.fragment:
         raise HTTPException(503, "MCP_EGRESS_PROXY must be an HTTPS gateway URL on port 443 without embedded credentials.")
     if not os.getenv("MCP_EGRESS_PROXY_TOKEN", "").strip():
         raise HTTPException(503, "MCP_EGRESS_PROXY_TOKEN is required to authenticate to the outbound gateway.")
@@ -114,8 +114,7 @@ async def discover(body: ConnectBody, request: Request, db: Session = Depends(ge
 
 @router.post("/call")
 async def call_tool(body: CallBody, request: Request, db: Session = Depends(get_db)):
-    authorize(request, db)
-    proxy = os.environ["MCP_EGRESS_PROXY"].strip()
+    proxy = authorize(request, db)
     try:
         async with streamablehttp_client(checked_url(body.url), headers=auth_headers(body.bearer_token), timeout=timedelta(seconds=20), sse_read_timeout=timedelta(seconds=60), httpx_client_factory=make_http_client_factory(body.bearer_token, proxy)) as (read, write, _):
             async with ClientSession(read, write) as session:
