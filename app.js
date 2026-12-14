@@ -41,21 +41,49 @@ function showAuth(show) {
 
 function setAuthMode(next) {
   authMode = next;
-  $("#auth-title").textContent = next === "login" ? "Welcome back" : "Create your account";
-  $("#auth-submit").textContent = next === "login" ? "Sign in" : "Create account";
-  $("#auth-toggle").textContent = next === "login" ? "Create a new account" : "I already have an account";
-  $("#auth-password").autocomplete = next === "login" ? "current-password" : "new-password";
+  const isLogin = next === "login";
+  const isRegister = next === "register";
+  const isForgot = next === "forgot";
+  const isReset = next === "reset";
+  $("#auth-title").textContent = isLogin ? "Welcome back" : isRegister ? "Create your account" : isForgot ? "Reset your password" : "Choose a new password";
+  $("#auth-submit").textContent = isLogin ? "Sign in" : isRegister ? "Create account" : isForgot ? "Send recovery email" : "Update password";
+  $("#auth-toggle").textContent = isLogin ? "Create a new account" : "I already have an account";
+  $("#auth-toggle").classList.toggle("hidden", isForgot || isReset);
+  $("#forgot-password").classList.toggle("hidden", !isLogin);
+  $("#google-signin").classList.toggle("hidden", isForgot || isReset);
+  $("#auth-username-label").classList.toggle("hidden", isForgot || isReset);
+  $("#auth-username").classList.toggle("hidden", isForgot || isReset);
+  $("#auth-email-label").classList.toggle("hidden", !(isRegister || isForgot));
+  $("#auth-email").classList.toggle("hidden", !(isRegister || isForgot));
+  $("#auth-password-label").classList.toggle("hidden", isForgot);
+  $("#auth-password").classList.toggle("hidden", isForgot);
+  $("#auth-username").required = isLogin || isRegister;
+  $("#auth-email").required = isRegister || isForgot;
+  $("#auth-password").required = isLogin || isRegister || isReset;
+  $("#auth-password").autocomplete = isLogin ? "current-password" : "new-password";
+  $("#auth-note").textContent = isRegister
+    ? "A verification link will be sent to your email. Verify it to use password recovery."
+    : "Google sign-in requires setup by the app owner. Existing username accounts remain available.";
   $("#auth-error").textContent = "";
 }
-
 $("#auth-toggle").addEventListener("click", () => setAuthMode(authMode === "login" ? "register" : "login"));
+$("#forgot-password").addEventListener("click", () => setAuthMode("forgot"));
 $("#google-signin").addEventListener("click", () => {
   window.location.assign("/api/auth/google");
 });
-const authError = new URLSearchParams(window.location.search).get("auth_error");
+const authParams = new URLSearchParams(window.location.search);
+const authError = authParams.get("auth_error");
 if (authError === "google") {
   $("#auth-error").textContent = "Google sign-in was cancelled or could not be completed. Try again.";
   window.history.replaceState({}, "", "/");
+} else if (authError === "google_account_exists") {
+  $("#auth-error").textContent = "That email already has a username account. Sign in with its existing username instead.";
+  window.history.replaceState({}, "", "/");
+}
+const resetToken = authParams.get("reset_token");
+if (resetToken) {
+  setAuthMode("reset");
+  showAuth(true);
 }
 
 $("#auth-form").addEventListener("submit", async (event) => {
@@ -64,28 +92,55 @@ $("#auth-form").addEventListener("submit", async (event) => {
   button.disabled = true;
   $("#auth-error").textContent = "";
   try {
-    const endpoint = authMode === "login" ? "/api/auth/login" : "/api/auth/register";
-    const data = await api(endpoint, {method:"POST", body:JSON.stringify({
-      username:$("#auth-username").value.trim(),
-      password:$("#auth-password").value
-    })});
-    csrfToken = data.csrf_token;
-    signedInUser = data.user;
-    $("#auth-password").value = "";
-    await enterWorkspace();
+    if (authMode === "forgot") {
+      const data = await api("/api/auth/forgot-password", {method:"POST", body:JSON.stringify({email:$("#auth-email").value.trim()})});
+      $("#auth-error").textContent = data.message;
+      $("#auth-email").value = "";
+    } else if (authMode === "reset") {
+      const data = await api("/api/auth/reset-password", {method:"POST", body:JSON.stringify({token:resetToken, password:$("#auth-password").value})});
+      $("#auth-password").value = "";
+      window.history.replaceState({}, "", "/");
+      setAuthMode("login");
+      $("#auth-error").textContent = data.message;
+    } else {
+      const endpoint = authMode === "login" ? "/api/auth/login" : "/api/auth/register";
+      const payload = {
+        username:$("#auth-username").value.trim(),
+        password:$("#auth-password").value
+      };
+      if (authMode === "register") payload.email = $("#auth-email").value.trim();
+      const data = await api(endpoint, {method:"POST", body:JSON.stringify(payload)});
+      csrfToken = data.csrf_token;
+      signedInUser = data.user;
+      $("#auth-password").value = "";
+      if (authMode === "register") {
+        $("#account-name").textContent = "@" + signedInUser.username + (data.verification_email_sent ? " · verify email" : " · email setup needed");
+      }
+      await enterWorkspace();
+    }
   } catch (error) {
     $("#auth-error").textContent = error.message;
   } finally {
     button.disabled = false;
   }
 });
-
 async function enterWorkspace() {
   showAuth(false);
   $("#account-name").textContent = "@" + signedInUser.username;
   await refreshConversations();
   await refreshImageUsage();
+  await refreshBilling();
   if (!conversationId) startNewChat(false);
+  const billingResult = new URLSearchParams(window.location.search).get("billing");
+  if (billingResult === "success") {
+    $("#image-status").textContent = "Payment received. Pro activates after Stripe verifies the subscription.";
+    window.history.replaceState({}, "", "/");
+    await refreshBilling();
+    await refreshImageUsage();
+  } else if (billingResult === "cancelled") {
+    $("#image-status").textContent = "Checkout was cancelled. No subscription was started.";
+    window.history.replaceState({}, "", "/");
+  }
 }
 
 async function initialize() {
@@ -335,6 +390,41 @@ $("#analyze-image").addEventListener("click",async()=>{
   finally{button.disabled=false;$("#photo-input").value="";refreshImageUsage();}
 });
 $("#pro-upgrade").addEventListener("click",()=>{$("#image-status").textContent="Pro checkout is not active yet. The $2/month plan will be available after secure billing setup.";});
+
+
+async function refreshBilling(){
+  try{
+    const data=await api("/api/billing/status");
+    const pro=data.plan==="pro";
+    $("#pro-upgrade").classList.toggle("hidden",pro);
+    $("#pro-upgrade").disabled=!data.checkout_available;
+    $("#billing-manage").classList.toggle("hidden",!data.portal_available);
+    $("#billing-note").textContent=pro
+      ? "Your Pro subscription is active. Manage or cancel it securely with the billing provider."
+      : data.checkout_available
+        ? "Secure checkout is ready. Subscription access is activated only after provider verification."
+        : "Checkout is not configured yet. The app owner must finish the payment provider setup.";
+  }catch(error){
+    $("#pro-upgrade").disabled=true;
+    $("#billing-note").textContent="Billing status is temporarily unavailable.";
+  }
+}
+$("#pro-upgrade").addEventListener("click",async()=>{
+  const button=$("#pro-upgrade");button.disabled=true;$("#billing-note").textContent="Opening secure checkout…";
+  try{
+    const data=await api("/api/billing/checkout",{method:"POST",body:"{}"});
+    if(!data.checkout_url)throw new Error("Checkout link was not returned.");
+    window.location.assign(data.checkout_url);
+  }catch(error){$("#billing-note").textContent=error.message;button.disabled=false;}
+});
+$("#billing-manage").addEventListener("click",async()=>{
+  const button=$("#billing-manage");button.disabled=true;$("#billing-note").textContent="Opening subscription management…";
+  try{
+    const data=await api("/api/billing/portal",{method:"POST",body:"{}"});
+    if(!data.portal_url)throw new Error("Billing portal link was not returned.");
+    window.location.assign(data.portal_url);
+  }catch(error){$("#billing-note").textContent=error.message;button.disabled=false;}
+});
 
 initialize();
 if ("serviceWorker" in navigator && location.protocol === "https:") {
