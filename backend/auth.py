@@ -2,6 +2,7 @@ import os
 import re
 import secrets
 from collections import defaultdict, deque
+from datetime import datetime, timedelta, timezone
 from time import monotonic
 from urllib.parse import urlparse
 
@@ -151,7 +152,7 @@ async def register(body: RegisterBody, request: Request, db: Session = Depends(g
         user_id=user.id,
         token_hash=hashlib.sha256(raw.encode("utf-8")).hexdigest(),
         purpose="verify",
-        expires_at=__import__("datetime").datetime.now(__import__("datetime").timezone.utc) + __import__("datetime").timedelta(hours=24),
+        expires_at=datetime.now(timezone.utc) + timedelta(hours=24),
     ))
     db.commit()
     base_url = os.getenv("APP_BASE_URL", "").rstrip("/")
