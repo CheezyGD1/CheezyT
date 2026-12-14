@@ -127,7 +127,8 @@ $("#auth-form").addEventListener("submit", async (event) => {
 });
 async function enterWorkspace() {
   showAuth(false);
-  $("#account-name").textContent = "@" + signedInUser.username;
+  $("#account-name").textContent = "@" + signedInUser.username + (signedInUser.email_verified ? "" : " · email not verified");
+  $("#account-email").textContent = !signedInUser.has_email ? "Add email" : signedInUser.email_verified ? "Change email" : "Resend verification";
   await refreshConversations();
   await refreshImageUsage();
   await refreshBilling();
@@ -238,6 +239,24 @@ document.querySelectorAll("[data-prompt]").forEach((b) => b.addEventListener("cl
 promptBox.addEventListener("input", () => {
   promptBox.style.height = "auto";
   promptBox.style.height = Math.min(promptBox.scrollHeight, 160) + "px";
+});
+
+$("#account-email").addEventListener("click", async () => {
+  try {
+    if (signedInUser.has_email && !signedInUser.email_verified) {
+      const result = await api("/api/auth/resend-verification", {method:"POST", body:"{}"});
+      alert(result.message);
+      return;
+    }
+    const email = prompt("Enter the email address for your CheezyT account:");
+    if (!email) return;
+    const result = await api("/api/auth/email", {method:"POST", body:JSON.stringify({email})});
+    signedInUser.has_email = true;
+    signedInUser.email_verified = false;
+    $("#account-name").textContent = "@" + signedInUser.username + " · email not verified";
+    $("#account-email").textContent = "Resend verification";
+    alert(result.message);
+  } catch (error) { alert(error.message); }
 });
 
 $("#logout").addEventListener("click", async () => {
