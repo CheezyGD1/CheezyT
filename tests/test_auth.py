@@ -4,6 +4,9 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from backend.app import app
+from backend.mcp_routes import checked_url
+from fastapi import HTTPException
+import pytest
 from backend.db import SessionLocal, User, Conversation
 
 def create_account(client, username):
@@ -77,3 +80,32 @@ def test_billing_status_is_account_scoped_and_defaults_to_free():
     response = client.get("/api/billing/status")
     assert response.status_code == 200
     assert response.json()["plan"] == "free"
+
+
+def test_mcp_url_rejects_local_and_private_targets():
+    for url in (
+        "http://example.com/mcp",
+        "https://localhost/mcp",
+        "https://127.0.0.1/mcp",
+        "https://10.0.0.5/mcp",
+        "https://169.254.169.254/latest/meta-data",
+        "https://example.com:8443/mcp",
+    ):
+        with pytest.raises(HTTPException):
+            checked_url(url)
+
+
+def test_mcp_remains_disabled_without_gateway(monkeypatch):
+    monkeypatch.setenv("MCP_ENABLED", "false")
+    monkeypatch.setenv("MCP_EGRESS_GUARD", "false")
+    monkeypatch.delenv("MCP_EGRESS_PROXY", raising=False)
+    client = TestClient(app)
+    create_account(client, "mcp_locked_" + uuid4().hex[:8])
+    csrf = client.get("/api/auth/csrf").json()["csrf_token"]
+    response = client.post(
+        "/api/mcp/tools",
+        headers={"X-CSRF-Token": csrf},
+        json={"url": "https://8.8.8.8/mcp"},
+    )
+    assert response.status_code == 503
+    assert "disabled" in response.json()["detail"].lower()
