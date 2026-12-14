@@ -25,7 +25,7 @@ async function api(url, options = {}) {
   if (csrfToken && options.method && options.method !== "GET") headers["X-CSRF-Token"] = csrfToken;
   const response = await fetch(url, {...options, headers, credentials:"same-origin"});
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.detail || "Request failed (" + response.status + ")");
+  if (!response.ok) {\n    const detail = data.detail;\n    const message = typeof detail === "string" ? detail : detail && typeof detail.message === "string" ? detail.message : "Request failed (" + response.status + ")";\n    throw new Error(message);\n  }
   return data;
 }
 
@@ -419,7 +419,7 @@ async function refreshImageUsage(){
   try{
     const usage=await api("/api/images/usage");
     $("#image-quota").textContent=usage.remaining+" of "+usage.limit+" image actions remaining";
-    $("#image-plan").textContent=usage.plan==="pro"?"CheezyT Pro":"Free plan · resets "+usage.resets;
+    $("#image-plan").textContent=usage.plan==="pro"?"CheezyT Pro":"Free plan · resets "+usage.resets;\n    $("#image-status").textContent=usage.generation_configured\n      ?"Image provider key found. Image generation may still require provider credits."\n      :"Image generation needs an image-provider API key.";
   }catch(error){$("#image-quota").textContent="Sign in to use image tools.";}
 }
 document.querySelectorAll("[data-image-tab]").forEach(button=>button.addEventListener("click",()=>{
