@@ -1,4 +1,4 @@
-const CACHE = "cheezyt-v3";
+const CACHE = "cheezyt-v4";
 const CORE_ASSETS = ["/", "/styles.css", "/app.js", "/manifest.webmanifest", "/assets/cheezyt-logo.svg"];
 
 self.addEventListener("install", (event) => {
