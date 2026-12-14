@@ -419,7 +419,7 @@ async function refreshImageUsage(){
   try{
     const usage=await api("/api/images/usage");
     $("#image-quota").textContent=usage.remaining+" of "+usage.limit+" image actions remaining";
-    $("#image-plan").textContent=usage.plan==="pro"?"CheezyT Pro":"Free plan · resets "+usage.resets;\n    $("#image-status").textContent=usage.generation_configured\n      ?"Image provider key found. Image generation may still require provider credits."\n      :"Image generation needs an image-provider API key.";
+    $("#image-plan").textContent=usage.plan==="pro"?"CheezyT Pro":"Free plan · resets "+usage.resets;\n    $("#image-status").textContent=usage.generation_configured\n      ?(usage.generation_provider==="Cloudflare Workers AI" ? "Cloudflare image generation ready. Free daily allowance applies." : "Image generation ready via "+usage.generation_provider+". Provider usage may be billed.")\n      :"Configure Cloudflare Workers AI account ID and API token in private hosting settings.";
   }catch(error){$("#image-quota").textContent="Sign in to use image tools.";}
 }
 document.querySelectorAll("[data-image-tab]").forEach(button=>button.addEventListener("click",()=>{
