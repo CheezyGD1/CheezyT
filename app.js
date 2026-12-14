@@ -454,7 +454,7 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
 
 
 // Appearance preferences (device-local until account settings sync is added).
-const appearanceDefaults = {theme:"dark",accent:"purple",font:"medium",compact:false};
+const appearanceDefaults = {theme:"dark",accent:"yellow",font:"medium",compact:false};
 function readAppearance(){
   try{return {...appearanceDefaults,...JSON.parse(localStorage.getItem("cheezyt-appearance")||"{}")};}
   catch{return {...appearanceDefaults};}
