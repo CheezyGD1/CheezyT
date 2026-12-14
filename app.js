@@ -47,8 +47,8 @@ function setAuthMode(next) {
   const isReset = next === "reset";
   $("#auth-title").textContent = isLogin ? "Welcome back" : isRegister ? "Create your account" : isForgot ? "Reset your password" : "Choose a new password";
   $("#auth-submit").textContent = isLogin ? "Sign in" : isRegister ? "Create account" : isForgot ? "Send recovery email" : "Update password";
-  $("#auth-toggle").textContent = isLogin ? "Create a new account" : "I already have an account";
-  $("#auth-toggle").classList.toggle("hidden", isForgot || isReset);
+  $("#auth-toggle").textContent = isLogin ? "Create a new account" : isRegister ? "I already have an account" : "Back to sign in";
+  $("#auth-toggle").classList.toggle("hidden", isReset);
   $("#forgot-password").classList.toggle("hidden", !isLogin);
   $("#google-signin").classList.toggle("hidden", isForgot || isReset);
   $("#auth-username-label").classList.toggle("hidden", isForgot || isReset);
@@ -413,9 +413,6 @@ $("#analyze-image").addEventListener("click",async()=>{
   }catch(error){$("#image-status").textContent=error.message;}
   finally{button.disabled=false;$("#photo-input").value="";refreshImageUsage();}
 });
-$("#pro-upgrade").addEventListener("click",()=>{$("#image-status").textContent="Pro checkout is not active yet. The $2/month plan will be available after secure billing setup.";});
-
-
 async function refreshBilling(){
   try{
     const data=await api("/api/billing/status");
