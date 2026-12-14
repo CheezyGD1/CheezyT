@@ -33,3 +33,29 @@ def test_custom_image_endpoint_is_respected(monkeypatch):
     monkeypatch.setenv("IMAGE_API_ENDPOINT", "https://proxy.example/image-create")
     key, endpoint, model, is_openrouter = image_provider_settings()
     assert endpoint == "https://proxy.example/image-create"
+
+def test_cloudflare_workers_ai_is_preferred_for_generation(monkeypatch):
+    monkeypatch.setenv("CLOUDFLARE_ACCOUNT_ID", "a" * 32)
+    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "cloudflare-test-token")
+    monkeypatch.delenv("CLOUDFLARE_IMAGE_MODEL", raising=False)
+    monkeypatch.setenv("AI_API_KEY", "openrouter-chat-key")
+    monkeypatch.setenv("AI_BASE_URL", "https://openrouter.ai/api/v1")
+    from backend.app import image_generation_provider_settings
+    settings = image_generation_provider_settings()
+    assert settings["provider"] == "Cloudflare Workers AI"
+    assert settings["api_key"] == "cloudflare-test-token"
+    assert settings["model"] == "@cf/black-forest-labs/flux-1-schnell"
+    assert settings["endpoint"] == (
+        "https://api.cloudflare.com/client/v4/accounts/" + "a" * 32
+        + "/ai/run/@cf/black-forest-labs/flux-1-schnell"
+    )
+
+def test_cloudflare_requires_account_id_and_token(monkeypatch):
+    monkeypatch.setenv("CLOUDFLARE_ACCOUNT_ID", "a" * 32)
+    monkeypatch.delenv("CLOUDFLARE_API_TOKEN", raising=False)
+    monkeypatch.setenv("AI_API_KEY", "fallback-key")
+    monkeypatch.setenv("AI_BASE_URL", "https://openrouter.ai/api/v1")
+    from backend.app import image_generation_provider_settings
+    settings = image_generation_provider_settings()
+    assert settings["provider"] == "OpenRouter"
+    assert settings["api_key"] == "fallback-key"
