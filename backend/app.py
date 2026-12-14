@@ -126,6 +126,7 @@ async def delete_conversation(conversation_id: str, request: Request, db: Sessio
 
 @app.post("/api/files/extract")
 async def extract_file(request: Request, file: UploadFile = File(...), db: Session = Depends(get_db)):
+    csrf_check(request)
     current_user(request, db)
     suffix = Path(file.filename or "").suffix.lower()
     allowed = {".txt", ".md", ".csv", ".json", ".py", ".js", ".ts", ".html", ".css", ".xml", ".pdf", ".docx"}
@@ -151,7 +152,7 @@ async def extract_file(request: Request, file: UploadFile = File(...), db: Sessi
         raise HTTPException(400, "This file could not be read. Try exporting it as TXT or PDF.") from exc
     if not extracted.strip():
         raise HTTPException(422, "No readable text was found in this file.")
-    return {"filename": Path(file.filename or "upload").name[:160], "text": extracted[:60000], "truncated": len(extracted) > 60000}
+    return {"filename": Path(file.filename or "upload").name[:160], "text": extracted[:10000], "truncated": len(extracted) > 10000}
 
 @app.post("/api/chat")
 async def chat(body: ChatRequest, request: Request, db: Session = Depends(get_db)):
