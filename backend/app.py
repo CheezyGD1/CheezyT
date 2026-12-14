@@ -218,8 +218,8 @@ async def analyze_image(request: Request, file: UploadFile = File(...), db: Sess
         raise HTTPException(413, "Images must be 8 MB or smaller.")
     if not raw:
         raise HTTPException(422, "The image is empty.")
-    usage = consume_image_action(user, db)
     client = get_image_client()
+    usage = consume_image_action(user, db)
     import base64
     data_url = "data:" + file.content_type + ";base64," + base64.b64encode(raw).decode("ascii")
     model = os.getenv("IMAGE_VISION_MODEL", "gpt-4o-mini")
