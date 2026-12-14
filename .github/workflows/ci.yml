@@ -23,7 +23,7 @@ jobs:
       - name: Install backend dependencies
         run: python -m pip install --upgrade pip && python -m pip install -r backend/requirements.txt pytest httpx
       - name: Compile Python files
-        run: python -m compileall -q backend tests
+        run: python -m compileall -q backend gateway tests
       - name: Import FastAPI app and verify routes
         run: |
           python - <<'PY'
@@ -31,8 +31,11 @@ jobs:
           paths = set(app.openapi()["paths"])
           required = {
               "/api/health", "/api/chat", "/api/auth/register",
-              "/api/auth/login", "/api/auth/me", "/api/conversations",
-              "/api/mcp/tools", "/api/mcp/call"
+              "/api/auth/login", "/api/auth/me", "/api/auth/forgot-password",
+              "/api/auth/reset-password", "/api/auth/verify-email", "/api/auth/email",
+              "/api/auth/resend-verification", "/api/conversations",
+              "/api/billing/status", "/api/billing/checkout", "/api/billing/portal",
+              "/api/billing/webhook", "/api/mcp/tools", "/api/mcp/call"
           }
           missing = required - paths
           assert not missing, f"Missing API routes: {sorted(missing)}"
