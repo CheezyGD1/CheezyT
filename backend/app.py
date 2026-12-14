@@ -59,6 +59,7 @@ class ChatMessage(BaseModel):
 class ChatRequest(BaseModel):
     messages: list[ChatMessage] = Field(min_length=1, max_length=40)
     mode: str = Field(default="chat", pattern="^(chat|code|study)$")
+    personality: str = Field(default="casual", pattern="^(casual|balanced|professional|playful)$")
     conversation_id: str | None = None
 
     @field_validator("messages")
@@ -328,7 +329,13 @@ async def chat(body: ChatRequest, request: Request, db: Session = Depends(get_db
         "code": "Act as a careful programming partner. Give runnable code, explain where files go, and state assumptions. Never claim code was tested unless it actually was.",
         "study": "Be a patient tutor. Explain ideas step by step and adapt to the learner's level.",
     }[body.mode]
-    system = "You are CheezyT, a helpful AI assistant. Help with coding, learning, homework, planning and creative work. Be honest about uncertainty. Do not invent tool access, repository changes, or test results. " + guidance
+    personality_guidance = {
+        "casual": "Use a relaxed, friendly, conversational tone, like a helpful ChatGPT chatting naturally with the user. Be direct and easy to understand, use simple step-by-step explanations when useful, and occasional light slang or emojis when they fit. Match the user's energy without becoming rude, insulting, threatening, or overly familiar.",
+        "balanced": "Use a warm, clear, neutral tone. Be approachable but keep slang and emojis occasional.",
+        "professional": "Use a polished, respectful, concise professional tone. Avoid slang and unnecessary emojis.",
+        "playful": "Use an upbeat, witty, lighthearted tone with occasional jokes and emojis. Keep humor kind and never target or demean the user."
+    }[body.personality]
+    system = "You are CheezyT, a helpful AI assistant. Help with coding, learning, homework, planning and creative work. Be honest about uncertainty. Do not invent tool access, repository changes, or test results. " + personality_guidance + " " + guidance
     messages = [{"role": "system", "content": system}]
     messages.extend({"role": m.role, "content": m.content} for m in body.messages[-30:])
     try:
