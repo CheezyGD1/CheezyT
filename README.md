@@ -49,7 +49,7 @@ For cross-device sync, configure the same durable PostgreSQL `DATABASE_URL` on t
 ## Google sign-in and account recovery
 
 Google sign-in uses OpenID Connect with Google's verified email claim. Configure a Google OAuth Web application client:
-1. Add the exact redirect URI https://cheezyt.onrender.com/api/auth/google/callback (or your own deployed hostname) to Authorized redirect URIs.
+1. Add the exact redirect URI for the deployment you are configuring, for staging: https://cheezyt-staging.onrender.com/api/auth/google/callback (or your own deployed hostname), to Authorized redirect URIs.
 2. Set GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and GOOGLE_REDIRECT_URI in the hosting provider's private environment settings.
 3. Set APP_BASE_URL to the public HTTPS origin of this deployment.
 4. Redeploy and test the complete Google sign-in callback.
@@ -74,7 +74,7 @@ A parent/guardian or other eligible adult must own and manage the merchant/payme
 
 1. In the adult-owned Stripe account, create a recurring USD $2.00/month Price and copy its Price ID.
 2. Configure STRIPE_SECRET_KEY and STRIPE_PRICE_ID in the host's private environment settings. Never put either value in frontend code or GitHub.
-3. Set APP_BASE_URL to the public HTTPS origin (for this deployment: https://cheezyt.onrender.com).
+3. Set APP_BASE_URL to the public HTTPS origin for the deployment you are configuring.
 4. In Stripe, add a webhook endpoint at https://YOUR-HOST/api/billing/webhook and subscribe to checkout.session.completed, customer.subscription.created, customer.subscription.updated, and customer.subscription.deleted.
 5. Set the webhook signing secret as STRIPE_WEBHOOK_SECRET.
 6. Enable/configure the Stripe customer portal in Stripe so customers can manage or cancel subscriptions.
@@ -98,7 +98,7 @@ MCP connections are disabled by default. The app now requires an HTTPS outbound 
 
 **The proxy is the actual security boundary.** It must independently resolve each destination and block loopback, private, link-local, multicast, reserved and cloud-metadata addresses for both IPv4 and IPv6; pin the validated DNS result to the actual connection to prevent DNS rebinding; restrict CONNECT to port 443; and reject redirects to a different origin. A generic forward proxy without these destination controls is not sufficient. Do not set `MCP_EGRESS_GUARD=true` or `MCP_ENABLED=true` until the gateway has been deployed and these protections have been verified. The Render blueprint keeps both flags false and exposes `MCP_EGRESS_PROXY` as a private, unsynced setting.
 
-The MCP SDK dependency is pinned to the patched 1.x line to address a cross-origin redirect issue. MCP requires a trusted public HTTPS Streamable HTTP server. Each tool call is manually reviewed and confirmed. Never paste tokens for servers you do not trust.
+The MCP SDK dependency is pinned to the 1.x line. Keep it updated and review upstream security advisories before production use. MCP requires a trusted public HTTPS Streamable HTTP server. Each tool call is manually reviewed and confirmed. Never paste tokens for servers you do not trust.
 
 ## CI and production readiness
 GitHub Actions validates Python compilation, app import/API route registration and frontend JavaScript syntax. These checks do not replace real deployment, database migration, provider, browser or MCP end-to-end tests.
