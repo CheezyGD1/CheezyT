@@ -35,6 +35,7 @@ def test_custom_image_endpoint_is_respected(monkeypatch):
     assert endpoint == "https://proxy.example/image-create"
 
 def test_cloudflare_workers_ai_is_preferred_for_generation(monkeypatch):
+    monkeypatch.setenv("IMAGE_PROVIDER", "cloudflare")
     monkeypatch.setenv("CLOUDFLARE_ACCOUNT_ID", "a" * 32)
     monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "cloudflare-test-token")
     monkeypatch.delenv("CLOUDFLARE_IMAGE_MODEL", raising=False)
@@ -51,7 +52,19 @@ def test_cloudflare_workers_ai_is_preferred_for_generation(monkeypatch):
     )
 
 def test_cloudflare_requires_account_id_and_token(monkeypatch):
+    monkeypatch.setenv("IMAGE_PROVIDER", "cloudflare")
     monkeypatch.setenv("CLOUDFLARE_ACCOUNT_ID", "a" * 32)
+    monkeypatch.delenv("CLOUDFLARE_API_TOKEN", raising=False)
+    monkeypatch.setenv("AI_API_KEY", "fallback-key")
+    monkeypatch.setenv("AI_BASE_URL", "https://openrouter.ai/api/v1")
+    from backend.app import image_generation_provider_settings
+    settings = image_generation_provider_settings()
+    assert settings["provider"] == "Cloudflare Workers AI"
+    assert settings["api_key"] == ""
+
+def test_openrouter_requires_explicit_opt_in(monkeypatch):
+    monkeypatch.setenv("IMAGE_PROVIDER", "openrouter")
+    monkeypatch.delenv("CLOUDFLARE_ACCOUNT_ID", raising=False)
     monkeypatch.delenv("CLOUDFLARE_API_TOKEN", raising=False)
     monkeypatch.setenv("AI_API_KEY", "fallback-key")
     monkeypatch.setenv("AI_BASE_URL", "https://openrouter.ai/api/v1")
