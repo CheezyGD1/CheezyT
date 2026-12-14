@@ -21,6 +21,8 @@ from sqlalchemy import select, desc
 from sqlalchemy.orm import Session
 from backend.db import get_db, User, Conversation, Message, ImageUsage
 from backend.auth import router as auth_router, csrf_check
+from backend.recovery import router as recovery_router
+from backend.billing import router as billing_router
 from backend.mcp_routes import router as mcp_router
 production = bool(os.getenv("RENDER") or os.getenv("RAILWAY_ENVIRONMENT") or os.getenv("FLY_APP_NAME"))
 session_secret = os.getenv("SESSION_SECRET")
@@ -46,6 +48,8 @@ app.add_middleware(
     allow_headers=["Content-Type", "X-CSRF-Token"],
 )
 app.include_router(auth_router)
+app.include_router(recovery_router)
+app.include_router(billing_router)
 app.include_router(mcp_router)
 
 class ChatMessage(BaseModel):
@@ -71,7 +75,7 @@ def current_user(request: Request, db: Session):
     if not user_id:
         raise HTTPException(401, "Sign in to use CheezyT.")
     user = db.get(User, user_id)
-    if not user:
+    if not user or request.session.get("sv", 0) != user.session_version:
         request.session.clear()
         raise HTTPException(401, "Your session expired. Sign in again.")
     return user
