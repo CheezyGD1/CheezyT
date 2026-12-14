@@ -118,9 +118,14 @@ async def google_callback(request: Request, db: Session = Depends(get_db)):
             db.commit()
             db.refresh(user)
         else:
-            user.email_verified = True
-            if not user.email:
+            if user.email and user.email != email:
+                collision = db.scalar(select(User.id).where(User.email == email, User.id != user.id))
+                if collision:
+                    return RedirectResponse("/?auth_error=google_account_exists", status_code=303)
                 user.email = email
+            elif not user.email:
+                user.email = email
+            user.email_verified = True
             db.commit()
         _new_session(request, user)
         return RedirectResponse("/", status_code=303)
