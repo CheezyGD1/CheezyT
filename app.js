@@ -49,6 +49,14 @@ function setAuthMode(next) {
 }
 
 $("#auth-toggle").addEventListener("click", () => setAuthMode(authMode === "login" ? "register" : "login"));
+$("#google-signin").addEventListener("click", () => {
+  window.location.assign("/api/auth/google");
+});
+const authError = new URLSearchParams(window.location.search).get("auth_error");
+if (authError === "google") {
+  $("#auth-error").textContent = "Google sign-in was cancelled or could not be completed. Try again.";
+  window.history.replaceState({}, "", "/");
+}
 
 $("#auth-form").addEventListener("submit", async (event) => {
   event.preventDefault();
