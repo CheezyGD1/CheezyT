@@ -58,7 +58,8 @@ async def create_checkout(request: Request, db: Session = Depends(get_db)):
         raise HTTPException(503, "The configured Pro price could not be verified.") from exc
     recurring = configured_price.get("recurring") if hasattr(configured_price, "get") else None
     if (
-        configured_price.get("unit_amount") != 200
+        not configured_price.get("active")
+        or configured_price.get("unit_amount") != 200
         or configured_price.get("currency") != "usd"
         or not recurring
         or recurring.get("interval") != "month"
