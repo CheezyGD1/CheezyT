@@ -259,3 +259,38 @@ initialize();
 if ("serviceWorker" in navigator && location.protocol === "https:") {
   navigator.serviceWorker.register("/sw.js").catch(() => {});
 }
+
+
+// Appearance preferences (device-local until account settings sync is added).
+const appearanceDefaults = {theme:"dark",accent:"purple",font:"medium",compact:false};
+function readAppearance(){
+  try{return {...appearanceDefaults,...JSON.parse(localStorage.getItem("cheezyt-appearance")||"{}")};}
+  catch{return {...appearanceDefaults};}
+}
+function applyAppearance(settings){
+  const root=document.documentElement;
+  root.dataset.theme=settings.theme==="system"?(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark"):settings.theme;
+  root.dataset.accent=settings.accent;
+  root.dataset.font=settings.font;
+  root.classList.toggle("compact-chat",!!settings.compact);
+}
+function openAppearance(){
+  const settings=readAppearance();
+  $("#appearance-theme").value=settings.theme;
+  $("#appearance-accent").value=settings.accent;
+  $("#appearance-font").value=settings.font;
+  $("#appearance-compact").checked=!!settings.compact;
+  $("#settings-status").textContent="";
+  $("#settings-modal").classList.remove("hidden");
+}
+$("#open-settings").addEventListener("click",openAppearance);
+$("#close-settings").addEventListener("click",()=>$("#settings-modal").classList.add("hidden"));
+$("#settings-modal").addEventListener("click",(event)=>{if(event.target===$("#settings-modal"))$("#settings-modal").classList.add("hidden");});
+$("#save-settings").addEventListener("click",()=>{
+  const settings={theme:$("#appearance-theme").value,accent:$("#appearance-accent").value,font:$("#appearance-font").value,compact:$("#appearance-compact").checked};
+  localStorage.setItem("cheezyt-appearance",JSON.stringify(settings));
+  applyAppearance(settings);
+  $("#settings-status").textContent="Appearance saved on this device.";
+  $("#settings-modal").classList.add("hidden");
+});
+applyAppearance(readAppearance());
