@@ -7,8 +7,10 @@ from fastapi.responses import FileResponse
 from openai import AsyncOpenAI
 from pydantic import BaseModel, Field, field_validator
 
+from backend.deco_ai import DecoPlanRequest, generate_deco_plan
+
 ROOT = Path(__file__).resolve().parent.parent
-app = FastAPI(title="CheezyT API", version="0.2.0")
+app = FastAPI(title="CheezyT API", version="0.5.0")
 allowed_origins = [x.strip() for x in os.getenv("CORS_ORIGINS", "").split(",") if x.strip()]
 app.add_middleware(CORSMiddleware, allow_origins=allowed_origins, allow_methods=["GET", "POST"], allow_headers=["Content-Type"])
 
@@ -44,7 +46,20 @@ def get_ai_client():
 @app.get("/api/health")
 async def health():
     provider = os.getenv("AI_PROVIDER", "ollama").lower()
-    return {"ok": True, "app": "CheezyT", "provider": provider, "ai_configured": provider == "ollama" or bool(os.getenv("AI_API_KEY"))}
+    return {"ok": True, "app": "CheezyT", "version": app.version, "provider": provider, "ai_configured": provider == "ollama" or bool(os.getenv("AI_API_KEY"))}
+
+@app.get("/api/deco/health")
+async def deco_health():
+    return {
+        "ok": True,
+        "service": "deco-ai",
+        "provider": "cloudflare-workers-ai",
+        "configured": bool(os.getenv("CLOUDFLARE_DECO_AI_URL") and os.getenv("DECO_AI_SHARED_SECRET")),
+    }
+
+@app.post("/api/deco/plan")
+async def deco_plan(body: DecoPlanRequest):
+    return await generate_deco_plan(body)
 
 @app.post("/api/chat")
 async def chat(body: ChatRequest):
