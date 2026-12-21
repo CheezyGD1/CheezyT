@@ -54,7 +54,7 @@ async def deco_health():
         "ok": True,
         "service": "deco-ai",
         "provider": "cloudflare-workers-ai",
-        "configured": bool(os.getenv("CLOUDFLARE_DECO_AI_URL") and os.getenv("DECO_AI_SHARED_SECRET")),
+        "configured": bool(os.getenv("CLOUDFLARE_DECO_AI_URL") and os.getenv("DECOAI_ACCESS_KEY")),
     }
 
 @app.post("/api/deco/plan")
