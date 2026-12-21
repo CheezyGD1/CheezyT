@@ -17,14 +17,14 @@ From `cloudflare/deco-ai-worker`:
 
 ```sh
 npx wrangler login
-npx wrangler secret put DECO_AI_SHARED_SECRET
+npx wrangler secret put DECOAI_ACCESS_KEY
 npx wrangler deploy
 ```
 
 Use a long random secret for the prompt. Do not commit it. Copy the deployed Worker URL, then set these private Render environment variables:
 
 - `CLOUDFLARE_DECO_AI_URL=https://cheezyt-deco-ai.<your-subdomain>.workers.dev`
-- `DECO_AI_SHARED_SECRET=<the same secret entered with wrangler>`
+- `DECOAI_ACCESS_KEY=<the same secret configured on the Worker>`
 
 The Worker uses the Workers AI binding in `wrangler.toml`. The model can be changed with `DECO_AI_MODEL` after confirming that model is enabled for the Cloudflare account.
 
