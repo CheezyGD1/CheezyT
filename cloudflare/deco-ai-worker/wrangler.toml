@@ -1,0 +1,9 @@
+name = "cheezyt-deco-ai"
+main = "src/index.js"
+compatibility_date = "2026-12-21"
+
+[ai]
+binding = "AI"
+
+[vars]
+DECO_AI_MODEL = "@cf/meta/llama-3.1-8b-instruct"
