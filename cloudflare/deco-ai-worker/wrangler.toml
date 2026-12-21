@@ -6,4 +6,4 @@ compatibility_date = "2026-12-21"
 binding = "AI"
 
 [vars]
-DECO_AI_MODEL = "@cf/meta/llama-3.1-8b-instruct"
+DECO_AI_MODEL = "@cf/meta/llama-3.1-8b-instruct-fast"
