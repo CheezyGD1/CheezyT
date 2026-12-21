@@ -15,8 +15,7 @@ function safeEqual(a, b) {
 }
 
 function parseModelJson(raw) {
-  let text = String(raw || "").trim();
-  if (text.startsWith("```")) text = text.split("\n", 1)[1]?.replace(/```\s*$/, "").trim() || "";
+  const text = String(raw || "").trim().replace(/^```(?:json)?s*/i, "").replace(/s*```$/, "");
   const start = text.indexOf("{");
   const end = text.lastIndexOf("}");
   if (start < 0 || end <= start) throw new Error("Model did not return JSON");
@@ -66,8 +65,8 @@ export default {
       return json({ error: "Not found" }, 404);
     }
     const supplied = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
-    if (!safeEqual(supplied, env.DECO_AI_SHARED_SECRET || "")) return json({ error: "Unauthorized" }, 401);
-    if (!env.AI || !env.DECO_AI_SHARED_SECRET) return json({ error: "Workers AI binding or shared secret is missing" }, 503);
+    if (!env.DECO_AI_SHARED_SECRET || !safeEqual(supplied, env.DECO_AI_SHARED_SECRET)) return json({ error: "Unauthorized" }, 401);
+    if (!env.AI) return json({ error: "Workers AI binding is missing" }, 503);
 
     const declaredLength = Number(request.headers.get("content-length") || 0);
     if (declaredLength > MAX_BODY_BYTES) return json({ error: "Request too large" }, 413);
@@ -110,7 +109,8 @@ export default {
     };
 
     try {
-      const result = await env.AI.run(env.DECO_AI_MODEL || "@cf/meta/llama-3.1-8b-instruct", {
+      const model = env.DECO_AI_MODEL || "@cf/meta/llama-3.1-8b-instruct-fast";
+      const result = await env.AI.run(model, {
         messages: [
           { role: "system", content: system },
           { role: "user", content: JSON.stringify(user) },
@@ -119,13 +119,8 @@ export default {
         max_tokens: 4096,
       });
       const raw = result?.response || result?.result?.response || "";
-      const parsed = parseModelJson(raw);
-      const plan = validatePlan(parsed, body);
-      return json({
-        ok: true,
-        model: env.DECO_AI_MODEL || "@cf/meta/llama-3.1-8b-instruct",
-        plan,
-      });
+      const plan = validatePlan(parseModelJson(raw), body);
+      return json({ ok: true, model, plan });
     } catch (error) {
       return json({ error: "AI planning failed", detail: String(error?.message || error).slice(0, 240) }, 502);
     }
