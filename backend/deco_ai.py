@@ -80,11 +80,11 @@ def _extract_json(raw: str) -> dict[str, Any]:
 
 async def generate_deco_plan(request: DecoPlanRequest) -> dict[str, Any]:
     worker_url = os.getenv("CLOUDFLARE_DECO_AI_URL", "").rstrip("/")
-    shared_secret = os.getenv("DECO_AI_SHARED_SECRET", "")
+    shared_secret = os.getenv("DECOAI_ACCESS_KEY", "")
     if not worker_url or not shared_secret:
         raise HTTPException(
             status_code=503,
-            detail="Deco-AI is not configured. Set CLOUDFLARE_DECO_AI_URL and DECO_AI_SHARED_SECRET.",
+            detail="Deco-AI is not configured. Set CLOUDFLARE_DECO_AI_URL and DECOAI_ACCESS_KEY.",
         )
 
     payload = request.model_dump()
