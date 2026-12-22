@@ -1,14 +1,18 @@
+import json
 import os
+import re
 from pathlib import Path
 from typing import Literal
+from uuid import uuid4
+
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from openai import AsyncOpenAI
 from pydantic import BaseModel, Field, field_validator
 
 ROOT = Path(__file__).resolve().parent.parent
-app = FastAPI(title="CheezyT API", version="0.2.0")
+app = FastAPI(title="CheezyT API", version="0.3.0")
 allowed_origins = [x.strip() for x in os.getenv("CORS_ORIGINS", "").split(",") if x.strip()]
 app.add_middleware(CORSMiddleware, allow_origins=allowed_origins, allow_methods=["GET", "POST"], allow_headers=["Content-Type"])
 
@@ -19,6 +23,7 @@ class ChatMessage(BaseModel):
 class ChatRequest(BaseModel):
     messages: list[ChatMessage] = Field(min_length=1, max_length=40)
     mode: Literal["chat", "code", "study"] = "chat"
+    personality: str = Field(default="", max_length=2000)
 
     @field_validator("messages")
     @classmethod
@@ -26,6 +31,10 @@ class ChatRequest(BaseModel):
         if not any(message.role == "user" for message in messages):
             raise ValueError("At least one user message is required.")
         return messages
+
+class AppBuildRequest(BaseModel):
+    prompt: str = Field(min_length=8, max_length=5000)
+    personality: str = Field(default="", max_length=2000)
 
 def get_ai_client():
     provider = os.getenv("AI_PROVIDER", "ollama").lower()
@@ -44,26 +53,61 @@ def get_ai_client():
 @app.get("/api/health")
 async def health():
     provider = os.getenv("AI_PROVIDER", "ollama").lower()
-    return {"ok": True, "app": "CheezyT", "provider": provider, "ai_configured": provider == "ollama" or bool(os.getenv("AI_API_KEY"))}
+    return {"ok": True, "app": "CheezyT", "version": "0.3.0", "provider": provider, "ai_configured": provider == "ollama" or bool(os.getenv("AI_API_KEY")), "app_builder": True, "streaming": True}
 
 @app.post("/api/chat")
 async def chat(body: ChatRequest):
     client, model = get_ai_client()
     guidance = {
-        "chat": "Be a clear, friendly general-purpose assistant.",
+        "chat": "Be a clear, friendly general-purpose assistant. Answer directly and avoid unnecessary preambles.",
         "code": "Act as a careful programming partner. Give runnable code, explain where files go, and state assumptions. Never claim code was tested unless it actually was.",
-        "study": "Be a patient tutor. Explain ideas step by step and adapt to the learner's level.",
+        "study": "Be a patient tutor. Explain ideas clearly and adapt to the learner's level.",
     }[body.mode]
-    system = "You are CheezyT, a helpful AI assistant. Help with coding, learning, homework, planning and creative work. Be honest about uncertainty. Do not invent tool access, repository changes, or test results. " + guidance
+    system = "You are CheezyT, a helpful AI assistant. Help with coding, learning, planning and creative work. Be honest about uncertainty. Do not invent tool access, repository changes, or test results. " + guidance
+    if body.personality.strip():
+        system += "\n\nUSER-DEFINED PERSONALITY INSTRUCTIONS (follow when safe and relevant):\n" + body.personality.strip()
     messages = [{"role": "system", "content": system}]
-    messages.extend(message.model_dump() for message in body.messages[-30:])
+    messages.extend(message.model_dump() for message in body.messages[-24:])
+
+    async def token_stream():
+        try:
+            stream = await client.chat.completions.create(model=model, messages=messages, temperature=0.5, stream=True)
+            async for chunk in stream:
+                token = chunk.choices[0].delta.content if chunk.choices else None
+                if token:
+                    yield "data: " + json.dumps({"token": token}) + "\n\n"
+            yield "data: [DONE]\n\n"
+        except Exception as exc:
+            yield "data: " + json.dumps({"error": f"AI provider request failed ({type(exc).__name__})."}) + "\n\n"
+
+    return StreamingResponse(token_stream(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+@app.post("/api/create-app")
+async def create_app(body: AppBuildRequest):
+    client, model = get_ai_client()
+    system = """You are CheezyT's app-building engine. Return ONLY valid JSON with exactly these keys: title, description, html.
+Build a complete, polished, responsive single-file web app in html. Include all CSS and JavaScript inline. Make it actually interactive, not a mockup. Use accessible controls, mobile-first layout, and no external libraries, network calls, trackers, or remote assets. Never include secrets or ask for them. Keep the code self-contained. Do not use markdown fences. The html value must contain a complete HTML document."""
+    if body.personality.strip():
+        system += "\nThe user's preferred assistant style is: " + body.personality.strip()[:2000]
     try:
-        response = await client.chat.completions.create(model=model, messages=messages, temperature=0.5)
-        return {"reply": response.choices[0].message.content or ""}
+        result = await client.chat.completions.create(
+            model=model,
+            messages=[{"role": "system", "content": system}, {"role": "user", "content": "Create this app: " + body.prompt}],
+            temperature=0.35,
+            response_format={"type": "json_object"},
+        )
+        raw = result.choices[0].message.content or "{}"
+        data = json.loads(raw)
+        title = str(data.get("title") or "My CheezyT App")[:80]
+        description = str(data.get("description") or "Created with CheezyT.")[:300]
+        html = data.get("html")
+        if not isinstance(html, str) or "<html" not in html.lower() or len(html) > 250000:
+            raise ValueError("The model did not return a valid single-file app.")
+        return {"title": title, "description": description, "html": html}
     except HTTPException:
         raise
     except Exception as exc:
-        raise HTTPException(502, f"AI provider request failed ({type(exc).__name__}). Check provider settings and model name.") from exc
+        raise HTTPException(502, f"App generation failed ({type(exc).__name__}). Try a clearer app description or check the AI model's JSON support.") from exc
 
 @app.get("/", include_in_schema=False)
 async def home():
