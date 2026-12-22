@@ -6,7 +6,6 @@ const STORAGE_KEY = "cheezyt.chat.v1";
 const PERSONALITY_KEY = "cheezyt.personality.v1";
 let mode = "chat";
 let history = [];
-let deferredInstallPrompt = null;
 let generatedApp = null;
 
 function saveHistory() {
@@ -106,18 +105,17 @@ $("#download-app").addEventListener("click", () => {
   a.href = url; a.download = (generatedApp.title || "cheezyt-app").toLowerCase().replace(/[^a-z0-9]+/g,"-") + ".html";
   a.click(); URL.revokeObjectURL(url);
 });
-$("#install-app").addEventListener("click", async () => {
-  if (deferredInstallPrompt) {
-    deferredInstallPrompt.prompt();
-    await deferredInstallPrompt.userChoice;
-    deferredInstallPrompt = null;
-    return;
-  }
+$("#install-app").addEventListener("click", () => {
+  $("#install-result").textContent = "";
+  $("#confirm-install").disabled = false;
+  $("#confirm-install").textContent = "Install";
   openDialog("#install-dialog");
 });
 $("#install-close").addEventListener("click", () => closeDialog("#install-dialog"));
-window.addEventListener("beforeinstallprompt", (event) => {
-  event.preventDefault(); deferredInstallPrompt = event;
+$("#confirm-install").addEventListener("click", () => {
+  $("#install-result").textContent = "This is a visual preview. CheezyT cannot install an app through this simulated dialog.";
+  $("#confirm-install").textContent = "OK";
+  $("#confirm-install").disabled = true;
 });
 
 async function readEventStream(response, onToken) {
