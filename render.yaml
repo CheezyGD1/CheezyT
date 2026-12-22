@@ -17,3 +17,7 @@ services:
         sync: false
       - key: CORS_ORIGINS
         value: ""
+      - key: CLOUDFLARE_ACCOUNT_ID
+        sync: false
+      - key: CLOUDFLARE_API_TOKEN
+        sync: false
