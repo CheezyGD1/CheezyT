@@ -120,6 +120,7 @@ async def google_login(body: GoogleCredential, request: Request, db: Session = D
     client_id = os.getenv("GOOGLE_CLIENT_ID", "").strip()
     if not client_id:
         raise HTTPException(503, "Google sign-in is not configured yet.")
+    rate_limit(request, "google:" + (request.client.host if request.client else "unknown"), 10)
     try:
         claims = await run_in_threadpool(
             id_token.verify_oauth2_token, body.credential, GoogleRequest(), client_id
