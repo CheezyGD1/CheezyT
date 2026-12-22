@@ -78,9 +78,54 @@ async function enterWorkspace() {
   if (!conversationId) startNewChat(false);
 }
 
+async function setupGoogleSignIn() {
+  const wrap = $("#google-signin-wrap");
+  try {
+    const config = await api("/api/auth/google/config");
+    if (!config.enabled || !config.client_id) return;
+    const script = document.createElement("script");
+    script.src = "https://accounts.google.com/gsi/client";
+    script.async = true;
+    await new Promise((resolve, reject) => {
+      script.onload = resolve;
+      script.onerror = () => reject(new Error("Google sign-in could not load."));
+      document.head.appendChild(script);
+    });
+    if (!window.google?.accounts?.id) throw new Error("Google sign-in is unavailable.");
+    window.google.accounts.id.initialize({
+      client_id: config.client_id,
+      callback: async (response) => {
+        const button = $("#auth-submit");
+        button.disabled = true;
+        $("#auth-error").textContent = "";
+        try {
+          const data = await api("/api/auth/google", {
+            method: "POST",
+            body: JSON.stringify({credential: response.credential})
+          });
+          csrfToken = data.csrf_token;
+          signedInUser = data.user;
+          await enterWorkspace();
+        } catch (error) {
+          $("#auth-error").textContent = error.message;
+        } finally {
+          button.disabled = false;
+        }
+      }
+    });
+    window.google.accounts.id.renderButton($("#google-signin"), {
+      theme: "filled_black", size: "large", shape: "pill", text: "continue_with", width: 320
+    });
+    wrap.classList.remove("hidden");
+  } catch (error) {
+    $("#auth-error").textContent = error.message;
+  }
+}
+
 async function initialize() {
   try {
     await refreshCsrf();
+    await setupGoogleSignIn();
     const data = await api("/api/auth/me");
     if (data.user) {
       signedInUser = data.user;
