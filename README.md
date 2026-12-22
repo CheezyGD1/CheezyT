@@ -39,10 +39,19 @@ uvicorn backend.app:app --host 127.0.0.1 --port 8000
 
 Open http://127.0.0.1:8000. The local SQLite database is created automatically.
 
-## Accounts and cloud conversations
-Create an account with a username (3–24 letters, numbers or underscores) and a password of at least 10 characters. Passwords are hashed with Argon2. Sessions use signed HttpOnly cookies, SameSite=Strict, and CSRF checks. Conversations are stored server-side and filtered by the signed-in account.
+## Accounts, Google sign-in and cloud conversations
+CheezyT supports username/password accounts and Google sign-in through Google Identity Services. Google ID tokens are verified on the backend against the configured Web Client ID before a session is created. The Google account's verified email and stable Google subject are stored for account recognition. Sessions use signed HttpOnly cookies, SameSite=Strict, and CSRF checks. Conversations are stored server-side and filtered by the signed-in account.
 
-There is currently no email collection, email verification, password reset or account recovery. If a user loses their password, the account cannot currently be recovered. Do not reuse a password from another service. A production launch should add a carefully designed recovery process before onboarding real users.
+### Configure Google sign-in
+1. In Google Cloud Console, configure the OAuth consent screen for the app.
+2. Create an OAuth client of type **Web application**.
+3. Add your deployed CheezyT HTTPS origin under **Authorized JavaScript origins** (for example, your Render service URL). This popup-based sign-in flow does not need an authorized redirect URI.
+4. Copy the Web Client ID into Render's private environment settings as `GOOGLE_CLIENT_ID`. The Client ID is a public identifier; do not put any client secret in the frontend or GitHub.
+5. Redeploy CheezyT. The Google button appears automatically when the backend reports Google sign-in is configured.
+
+Google sign-in is for account authentication only; it does not request access to Gmail, Drive, or other Google APIs. Requesting those APIs later would require a separate consent and authorization flow.
+
+Username/password users still do not have password reset or account recovery.
 
 For cross-device sync, configure the same durable PostgreSQL `DATABASE_URL` on the deployed service. SQLite is suitable for local development, not multi-instance hosting. Use a managed database with backups and persistent storage. Do not deploy with a missing or ephemeral database URL if you need durable conversations.
 
