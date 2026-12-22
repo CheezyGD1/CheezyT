@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Literal
 from uuid import uuid4
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
 from openai import AsyncOpenAI
@@ -120,7 +120,7 @@ _video_usage = {}
 _video_usage_lock = __import__("asyncio").Lock()
 
 @app.get("/api/video-quota")
-async def video_quota(request: __import__("fastapi").Request):
+async def video_quota(request: Request):
     from datetime import datetime, timezone
     day = datetime.now(timezone.utc).date().isoformat()
     client_ip = request.client.host if request.client else "unknown"
@@ -129,7 +129,7 @@ async def video_quota(request: __import__("fastapi").Request):
     return {"limit": 3, "used": used, "remaining": max(0, 3 - used), "resets": "midnight UTC"}
 
 @app.post("/api/create-video")
-async def create_video(body: VideoBuildRequest, request: __import__("fastapi").Request):
+async def create_video(body: VideoBuildRequest, request: Request):
     import httpx
     from datetime import datetime, timezone
     account_id = os.getenv("CLOUDFLARE_ACCOUNT_ID", "").strip()
@@ -152,7 +152,6 @@ async def create_video(body: VideoBuildRequest, request: __import__("fastapi").R
             "prompt": body.prompt,
             "resolution": "hd",
             "duration": 5,
-            "aspect_ratio": body.aspect_ratio,
             "generate_audio": True,
         },
     }
