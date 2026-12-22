@@ -70,27 +70,45 @@ class Message(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
     conversation: Mapped[Conversation] = relationship(back_populates="messages")
 
-Base.metadata.create_all(bind=engine)
+# Keep database network I/O out of module import. Render must be able to bind
+# its HTTP port even while a remote database is waking up or temporarily offline.
+import threading
 
-# Add columns safely to existing SQLite/PostgreSQL deployments without deleting account data.
-with engine.begin() as connection:
-    columns = {column["name"] for column in inspect(engine).get_columns("users")}
-    additions = {
-        "email": "VARCHAR(320)",
-        "google_sub": "VARCHAR(255)",
-        "plan": "VARCHAR(16) NOT NULL DEFAULT 'free'",
-        "email_verified": "BOOLEAN NOT NULL DEFAULT FALSE",
-        "stripe_customer_id": "VARCHAR(255)",
-        "stripe_subscription_id": "VARCHAR(255)",
-        "session_version": "INTEGER NOT NULL DEFAULT 0",
-    }
-    for name, sql_type in additions.items():
-        if name not in columns:
-            connection.execute(text(f"ALTER TABLE users ADD COLUMN {name} {sql_type}"))
-    connection.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS uq_users_google_sub ON users (google_sub)"))
-    connection.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS uq_users_email ON users (email)"))
+_schema_lock = threading.Lock()
+_schema_initialized = False
+
+
+def ensure_schema():
+    global _schema_initialized
+    if _schema_initialized:
+        return
+    with _schema_lock:
+        if _schema_initialized:
+            return
+        Base.metadata.create_all(bind=engine)
+
+        # Add columns safely to existing SQLite/PostgreSQL deployments without
+        # deleting account data. This runs on the first DB-backed request.
+        with engine.begin() as connection:
+            columns = {column["name"] for column in inspect(engine).get_columns("users")}
+            additions = {
+                "email": "VARCHAR(320)",
+                "google_sub": "VARCHAR(255)",
+                "plan": "VARCHAR(16) NOT NULL DEFAULT 'free'",
+                "email_verified": "BOOLEAN NOT NULL DEFAULT FALSE",
+                "stripe_customer_id": "VARCHAR(255)",
+                "stripe_subscription_id": "VARCHAR(255)",
+                "session_version": "INTEGER NOT NULL DEFAULT 0",
+            }
+            for name, sql_type in additions.items():
+                if name not in columns:
+                    connection.execute(text(f"ALTER TABLE users ADD COLUMN {name} {sql_type}"))
+            connection.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS uq_users_google_sub ON users (google_sub)"))
+            connection.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS uq_users_email ON users (email)"))
+        _schema_initialized = True
 
 def get_db():
+    ensure_schema()
     db = SessionLocal()
     try:
         yield db
