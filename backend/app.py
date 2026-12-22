@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 import re
@@ -114,19 +115,47 @@ class VideoBuildRequest(BaseModel):
     prompt: str = Field(min_length=12, max_length=2000)
     aspect_ratio: Literal["16:9", "9:16", "1:1"] = "16:9"
 
-# Best-effort per-IP daily cap for the MVP. Durable account-based quotas require
-# persistent storage and authentication before this is exposed to a large audience.
-_video_usage = {}
-_video_usage_lock = __import__("asyncio").Lock()
+# Persistent daily quota: store only a one-way hash of the requester IP.
+def _video_quota_identity(request: Request) -> str:
+    raw_ip = (
+        request.headers.get("cf-connecting-ip")
+        or request.headers.get("x-real-ip")
+        or (request.client.host if request.client else "unknown")
+    )
+    return hashlib.sha256(raw_ip.encode("utf-8")).hexdigest()
+
+def _video_quota_db():
+    import psycopg
+    dsn = os.getenv("DATABASE_URL", "").strip()
+    if not dsn:
+        raise HTTPException(503, "Video generation needs DATABASE_URL so the 3-per-day limit can be enforced safely.")
+    conn = psycopg.connect(dsn, connect_timeout=10)
+    with conn.cursor() as cur:
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS cheezyt_video_usage (
+                usage_day date NOT NULL,
+                client_hash text NOT NULL,
+                used integer NOT NULL DEFAULT 0,
+                PRIMARY KEY (usage_day, client_hash)
+            )
+        """)
+    conn.commit()
+    return conn
 
 @app.get("/api/video-quota")
 async def video_quota(request: Request):
     from datetime import datetime, timezone
-    day = datetime.now(timezone.utc).date().isoformat()
-    client_ip = request.headers.get("x-cheezyt-client", "")[:100] or (request.client.host if request.client else "unknown")
-    async with _video_usage_lock:
-        used = _video_usage.get((day, client_ip), 0)
-    return {"limit": 3, "used": used, "remaining": max(0, 3 - used), "resets": "midnight UTC"}
+    day = datetime.now(timezone.utc).date()
+    client_hash = _video_quota_identity(request)
+    conn = _video_quota_db()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT used FROM cheezyt_video_usage WHERE usage_day = %s AND client_hash = %s", (day, client_hash))
+            row = cur.fetchone()
+        used = row[0] if row else 0
+        return {"limit": 3, "used": used, "remaining": max(0, 3 - used), "resets": "midnight UTC"}
+    finally:
+        conn.close()
 
 @app.post("/api/create-video")
 async def create_video(body: VideoBuildRequest, request: Request):
@@ -136,14 +165,27 @@ async def create_video(body: VideoBuildRequest, request: Request):
     api_token = os.getenv("CLOUDFLARE_API_TOKEN", "").strip()
     if not account_id or not api_token:
         raise HTTPException(503, "Video generation is not configured. Add CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN to private hosting settings.")
-    day = datetime.now(timezone.utc).date().isoformat()
-    client_ip = request.headers.get("x-cheezyt-client", "")[:100] or (request.client.host if request.client else "unknown")
-    key = (day, client_ip)
-    async with _video_usage_lock:
-        used = _video_usage.get(key, 0)
-        if used >= 3:
+    day = datetime.now(timezone.utc).date()
+    client_hash = _video_quota_identity(request)
+    conn = _video_quota_db()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("""
+                INSERT INTO cheezyt_video_usage (usage_day, client_hash, used)
+                VALUES (%s, %s, 1)
+                ON CONFLICT (usage_day, client_hash)
+                DO UPDATE SET used = cheezyt_video_usage.used + 1
+                WHERE cheezyt_video_usage.used < 3
+                RETURNING used
+            """, (day, client_hash))
+            row = cur.fetchone()
+        conn.commit()
+        if not row:
             raise HTTPException(429, "You've used all 3 video generations for today. Your allowance resets at midnight UTC.")
-        _video_usage[key] = used + 1
+        used = row[0]
+    finally:
+        conn.close()
+
     endpoint = f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run"
     payload = {
         "model": "black-forest-labs/flux-3-video",
@@ -159,22 +201,25 @@ async def create_video(body: VideoBuildRequest, request: Request):
         async with httpx.AsyncClient(timeout=httpx.Timeout(300.0, connect=20.0)) as client:
             response = await client.post(endpoint, headers={"Authorization": f"Bearer {api_token}", "Content-Type": "application/json"}, json=payload)
         if response.status_code >= 400:
-            async with _video_usage_lock:
-                _video_usage[key] = max(0, _video_usage.get(key, 1) - 1)
             raise HTTPException(502, f"Cloudflare video generation failed (HTTP {response.status_code}). Check the video provider account and token permissions.")
         data = response.json()
         video_url = (data.get("result") or {}).get("video")
         if not video_url:
-            async with _video_usage_lock:
-                _video_usage[key] = max(0, _video_usage.get(key, 1) - 1)
             raise HTTPException(502, "The video provider did not return a playable video URL.")
-        return {"video_url": video_url, "model": "black-forest-labs/flux-3-video", "resolution": "HD", "duration": 5, "used": _video_usage.get(key, 1), "remaining": max(0, 3 - _video_usage.get(key, 1)), "url_expires": "about 2 hours; download your video promptly"}
-    except HTTPException:
+        return {"video_url": video_url, "model": "black-forest-labs/flux-3-video", "resolution": "HD", "duration": 5, "used": used, "remaining": max(0, 3 - used), "url_expires": "about 2 hours; download your video promptly"}
+    except Exception:
+        # A failed generation should not consume one of the user's three daily credits.
+        conn = _video_quota_db()
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "UPDATE cheezyt_video_usage SET used = GREATEST(used - 1, 0) WHERE usage_day = %s AND client_hash = %s",
+                    (day, client_hash),
+                )
+            conn.commit()
+        finally:
+            conn.close()
         raise
-    except Exception as exc:
-        async with _video_usage_lock:
-            _video_usage[key] = max(0, _video_usage.get(key, 1) - 1)
-        raise HTTPException(502, f"Video generation request failed ({type(exc).__name__}).") from exc
 
 @app.get("/", include_in_schema=False)
 async def home():
