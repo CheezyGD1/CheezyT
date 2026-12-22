@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: cheezyt
+    name: cheezyt-staging
     runtime: python
     plan: free
     buildCommand: pip install -r backend/requirements.txt
@@ -15,6 +15,22 @@ services:
         sync: false
       - key: AI_MODEL
         sync: false
+      - key: IMAGE_PROVIDER
+        value: cloudflare
+      - key: IMAGE_API_KEY
+        sync: false
+      - key: IMAGE_API_BASE_URL
+        sync: false
+      - key: IMAGE_VISION_MODEL
+        sync: false
+      - key: IMAGE_GENERATION_MODEL
+        sync: false
+      - key: CLOUDFLARE_ACCOUNT_ID
+        sync: false
+      - key: CLOUDFLARE_API_TOKEN
+        sync: false
+      - key: CLOUDFLARE_IMAGE_MODEL
+        value: "@cf/black-forest-labs/flux-1-schnell"
       - key: DATABASE_URL
         sync: false
       - key: SESSION_SECRET
@@ -27,3 +43,31 @@ services:
         value: "false"
       - key: MCP_EGRESS_GUARD
         value: "false"
+      - key: MCP_EGRESS_PROXY
+        sync: false
+      - key: MCP_EGRESS_PROXY_TOKEN
+        sync: false
+      - key: APP_BASE_URL
+        value: https://cheezyt-staging.onrender.com
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: GOOGLE_REDIRECT_URI
+        value: https://cheezyt-staging.onrender.com/api/auth/google/callback
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_USERNAME
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false
+      - key: SMTP_FROM_EMAIL
+        sync: false
+      - key: STRIPE_SECRET_KEY
+        sync: false
+      - key: STRIPE_PRICE_ID
+        sync: false
+      - key: STRIPE_WEBHOOK_SECRET
+        sync: false

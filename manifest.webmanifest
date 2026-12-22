@@ -1,1 +1,16 @@
-{"name":"CheezyT AI","short_name":"CheezyT","start_url":"/","display":"standalone","background_color":"#0c0915","theme_color":"#100b20","icons":[]}
+{
+  "name": "CheezyT AI",
+  "short_name": "CheezyT",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#080808",
+  "theme_color": "#080808",
+  "icons": [
+    {
+      "src": "/assets/cheezyt-logo.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
