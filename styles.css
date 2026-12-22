@@ -4,3 +4,5 @@
 
 .video-meta{display:flex;justify-content:space-between;gap:12px;align-items:center;color:#d9c7ed;font-size:12px;margin:12px 0}.video-meta strong{color:#c4a0f3}.cost-note{color:#b7a7c5;background:#21182d;border:1px solid #453257;border-radius:10px;padding:11px;font-size:11px;line-height:1.5}.generated-panel video{display:block;width:100%;max-height:560px;min-height:220px;background:#05030b;border:1px solid #493b5b;border-radius:12px;margin-top:14px}.generated-panel a.small-action{display:inline-block;text-decoration:none}
 @media(max-width:700px){.video-meta{align-items:flex-start;flex-direction:column}.generated-panel video{min-height:180px}}
+
+@media(max-width:700px){.header-actions #create-video-open{display:inline-block;padding:8px 9px;font-size:11px}}
