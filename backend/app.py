@@ -54,7 +54,7 @@ def get_ai_client():
 @app.get("/api/health")
 async def health():
     provider = os.getenv("AI_PROVIDER", "ollama").lower()
-    return {"ok": True, "app": "CheezyT", "version": "0.3.0", "provider": provider, "ai_configured": provider == "ollama" or bool(os.getenv("AI_API_KEY")), "app_builder": True, "streaming": True, "video_creator": True, "video_configured": bool(os.getenv("CLOUDFLARE_ACCOUNT_ID") and os.getenv("CLOUDFLARE_API_TOKEN"))}
+    return {"ok": True, "app": "CheezyT", "version": "0.3.0", "provider": provider, "ai_configured": provider == "ollama" or bool(os.getenv("AI_API_KEY")), "app_builder": True, "streaming": True, "video_creator": True, "video_configured": bool(os.getenv("CLOUDFLARE_ACCOUNT_ID") and os.getenv("CLOUDFLARE_API_TOKEN") and os.getenv("DATABASE_URL"))}
 
 @app.post("/api/chat")
 async def chat(body: ChatRequest):
