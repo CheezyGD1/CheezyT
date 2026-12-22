@@ -7,7 +7,7 @@ CheezyT is a mobile-friendly AI workspace for chat, coding, learning, and creati
 - Chat, coding and homework modes.
 - **Create App** flow: tap the button first, then describe the app; CheezyT generates a self-contained HTML app with interactive UI.
 - **Video Studio**: tap Create Video first, then describe a scene; generates a real 5-second HD video with audio using Cloudflare's FLUX 3 Video model.
-- Three video generations per device per UTC day in the MVP; the quota counter is currently in-memory and resets if the service restarts, so durable account-based limits are still needed.
+- Three video generations per source IP per UTC day, enforced with a persistent Postgres counter. Account-based quotas would still require user authentication.
 - Sandboxed in-page app preview and downloadable HTML project.
 - Streaming chat responses so text appears as the model generates it.
 - Paragraph-based personalization: describe the behavior and communication style you want.
@@ -31,6 +31,7 @@ A provider/model must support streaming for streamed chat. The app-builder expec
 
 ## Video generation setup
 Add these private Render environment variables:
+- `DATABASE_URL` — the Neon/Postgres connection string used for persistent daily quotas.
 - `CLOUDFLARE_ACCOUNT_ID` — your Cloudflare account ID.
 - `CLOUDFLARE_API_TOKEN` — a private token with permission to call Cloudflare AI. Never put it in frontend code or GitHub.
 
