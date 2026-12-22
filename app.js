@@ -172,6 +172,60 @@ $("#composer").addEventListener("submit", async (event) => {
   } finally { $("#send").disabled = false; }
 });
 
+
+const VIDEO_CLIENT_KEY = "cheezyt.video.client.v1";
+function getVideoClientId() {
+  try {
+    let id = localStorage.getItem(VIDEO_CLIENT_KEY);
+    if (!id) { id = crypto.randomUUID(); localStorage.setItem(VIDEO_CLIENT_KEY, id); }
+    return id;
+  } catch { return "browser-session"; }
+}
+async function refreshVideoQuota() {
+  const label = $("#video-quota");
+  try {
+    const response = await fetch("/api/video-quota");
+    const data = await response.json();
+    if (!response.ok) throw new Error("quota unavailable");
+    label.textContent = data.remaining + " of 3 videos left today";
+  } catch { label.textContent = "3 videos per day · quota status unavailable"; }
+}
+$("#create-video-open").addEventListener("click", () => {
+  openDialog("#video-builder-dialog");
+  refreshVideoQuota();
+});
+$("#video-builder-close").addEventListener("click", () => closeDialog("#video-builder-dialog"));
+$("#video-builder-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const prompt = $("#video-description").value.trim();
+  if (prompt.length < 12) return;
+  const button = $("#build-video");
+  button.disabled = true; button.textContent = "Generating HD video…";
+  $("#video-build-error").textContent = "";
+  try {
+    const response = await fetch("/api/create-video", {
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({prompt})
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.detail || "Video generation failed.");
+    $("#generated-video-title").textContent = "Your new HD video";
+    $("#generated-video-description").textContent = "5 seconds · HD · Generated with audio";
+    $("#video-preview").src = data.video_url;
+    $("#download-video").href = data.video_url;
+    $("#generated-video-panel").classList.remove("hidden");
+    closeDialog("#video-builder-dialog");
+    $("#generated-video-panel").scrollIntoView({behavior:"smooth",block:"start"});
+    $("#video-quota").textContent = data.remaining + " of 3 videos left today";
+  } catch (error) {
+    $("#video-build-error").textContent = error.message;
+    refreshVideoQuota();
+  } finally {
+    button.disabled = false; button.textContent = "Generate video";
+  }
+});
+
 restoreHistory();
 if ("serviceWorker" in navigator && location.protocol === "https:") {
   navigator.serviceWorker.register("/sw.js").catch(() => {});

@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 import re
@@ -5,7 +6,7 @@ from pathlib import Path
 from typing import Literal
 from uuid import uuid4
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
 from openai import AsyncOpenAI
@@ -53,7 +54,7 @@ def get_ai_client():
 @app.get("/api/health")
 async def health():
     provider = os.getenv("AI_PROVIDER", "ollama").lower()
-    return {"ok": True, "app": "CheezyT", "version": "0.3.0", "provider": provider, "ai_configured": provider == "ollama" or bool(os.getenv("AI_API_KEY")), "app_builder": True, "streaming": True}
+    return {"ok": True, "app": "CheezyT", "version": "0.3.0", "provider": provider, "ai_configured": provider == "ollama" or bool(os.getenv("AI_API_KEY")), "app_builder": True, "streaming": True, "video_creator": True, "video_configured": bool(os.getenv("CLOUDFLARE_ACCOUNT_ID") and os.getenv("CLOUDFLARE_API_TOKEN") and os.getenv("DATABASE_URL"))}
 
 @app.post("/api/chat")
 async def chat(body: ChatRequest):
@@ -108,6 +109,117 @@ Build a complete, polished, responsive single-file web app in html. Include all 
         raise
     except Exception as exc:
         raise HTTPException(502, f"App generation failed ({type(exc).__name__}). Try a clearer app description or check the AI model's JSON support.") from exc
+
+
+class VideoBuildRequest(BaseModel):
+    prompt: str = Field(min_length=12, max_length=2000)
+    aspect_ratio: Literal["16:9", "9:16", "1:1"] = "16:9"
+
+# Persistent daily quota: store only a one-way hash of the requester IP.
+def _video_quota_identity(request: Request) -> str:
+    raw_ip = (
+        request.headers.get("cf-connecting-ip")
+        or request.headers.get("x-real-ip")
+        or (request.client.host if request.client else "unknown")
+    )
+    return hashlib.sha256(raw_ip.encode("utf-8")).hexdigest()
+
+def _video_quota_db():
+    import psycopg
+    dsn = os.getenv("DATABASE_URL", "").strip()
+    if not dsn:
+        raise HTTPException(503, "Video generation needs DATABASE_URL so the 3-per-day limit can be enforced safely.")
+    conn = psycopg.connect(dsn, connect_timeout=10)
+    with conn.cursor() as cur:
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS cheezyt_video_usage (
+                usage_day date NOT NULL,
+                client_hash text NOT NULL,
+                used integer NOT NULL DEFAULT 0,
+                PRIMARY KEY (usage_day, client_hash)
+            )
+        """)
+    conn.commit()
+    return conn
+
+@app.get("/api/video-quota")
+async def video_quota(request: Request):
+    from datetime import datetime, timezone
+    day = datetime.now(timezone.utc).date()
+    client_hash = _video_quota_identity(request)
+    conn = _video_quota_db()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT used FROM cheezyt_video_usage WHERE usage_day = %s AND client_hash = %s", (day, client_hash))
+            row = cur.fetchone()
+        used = row[0] if row else 0
+        return {"limit": 3, "used": used, "remaining": max(0, 3 - used), "resets": "midnight UTC"}
+    finally:
+        conn.close()
+
+@app.post("/api/create-video")
+async def create_video(body: VideoBuildRequest, request: Request):
+    import httpx
+    from datetime import datetime, timezone
+    account_id = os.getenv("CLOUDFLARE_ACCOUNT_ID", "").strip()
+    api_token = os.getenv("CLOUDFLARE_API_TOKEN", "").strip()
+    if not account_id or not api_token:
+        raise HTTPException(503, "Video generation is not configured. Add CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN to private hosting settings.")
+    day = datetime.now(timezone.utc).date()
+    client_hash = _video_quota_identity(request)
+    conn = _video_quota_db()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("""
+                INSERT INTO cheezyt_video_usage (usage_day, client_hash, used)
+                VALUES (%s, %s, 1)
+                ON CONFLICT (usage_day, client_hash)
+                DO UPDATE SET used = cheezyt_video_usage.used + 1
+                WHERE cheezyt_video_usage.used < 3
+                RETURNING used
+            """, (day, client_hash))
+            row = cur.fetchone()
+        conn.commit()
+        if not row:
+            raise HTTPException(429, "You've used all 3 video generations for today. Your allowance resets at midnight UTC.")
+        used = row[0]
+    finally:
+        conn.close()
+
+    endpoint = f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run"
+    payload = {
+        "model": "black-forest-labs/flux-3-video",
+        "input": {
+            "mode": "t2v",
+            "prompt": body.prompt,
+            "resolution": "hd",
+            "duration": 5,
+            "generate_audio": True,
+        },
+    }
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(300.0, connect=20.0)) as client:
+            response = await client.post(endpoint, headers={"Authorization": f"Bearer {api_token}", "Content-Type": "application/json"}, json=payload)
+        if response.status_code >= 400:
+            raise HTTPException(502, f"Cloudflare video generation failed (HTTP {response.status_code}). Check the video provider account and token permissions.")
+        data = response.json()
+        video_url = (data.get("result") or {}).get("video")
+        if not video_url:
+            raise HTTPException(502, "The video provider did not return a playable video URL.")
+        return {"video_url": video_url, "model": "black-forest-labs/flux-3-video", "resolution": "HD", "duration": 5, "used": used, "remaining": max(0, 3 - used), "url_expires": "about 2 hours; download your video promptly"}
+    except Exception:
+        # A failed generation should not consume one of the user's three daily credits.
+        conn = _video_quota_db()
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "UPDATE cheezyt_video_usage SET used = GREATEST(used - 1, 0) WHERE usage_day = %s AND client_hash = %s",
+                    (day, client_hash),
+                )
+            conn.commit()
+        finally:
+            conn.close()
+        raise
 
 @app.get("/", include_in_schema=False)
 async def home():
