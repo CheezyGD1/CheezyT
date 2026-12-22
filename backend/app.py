@@ -123,7 +123,7 @@ _video_usage_lock = __import__("asyncio").Lock()
 async def video_quota(request: Request):
     from datetime import datetime, timezone
     day = datetime.now(timezone.utc).date().isoformat()
-    client_ip = request.client.host if request.client else "unknown"
+    client_ip = request.headers.get("x-cheezyt-client", "")[:100] or (request.client.host if request.client else "unknown")
     async with _video_usage_lock:
         used = _video_usage.get((day, client_ip), 0)
     return {"limit": 3, "used": used, "remaining": max(0, 3 - used), "resets": "midnight UTC"}
