@@ -1,49 +1,60 @@
 # CheezyT AI
 
-CheezyT is a mobile-friendly AI workspace for chat, coding and learning. Open it on an iPhone in Safari and add it to the Home Screen.
+CheezyT is a mobile-friendly AI workspace for chat, coding, learning, and creating small working web apps.
 
-## Features in this version
-- Responsive dark-purple interface for phones and desktop.
+## Features
+- Responsive dark-purple interface for iPhone and desktop.
 - Chat, coding and homework modes.
-- FastAPI backend with provider configuration.
-- Free local AI option through Ollama.
-- PWA manifest and service-worker foundation.
-- Conversation stays in the current browser tab for now; cloud accounts and sync are not included.
+- **Create App** flow: tap the button first, then describe the app; CheezyT generates a self-contained HTML app with interactive UI.
+- Sandboxed in-page app preview and downloadable HTML project.
+- Streaming chat responses so text appears as the model generates it.
+- Paragraph-based personalization: describe the behavior and communication style you want.
+- FastAPI backend with configurable OpenAI-compatible providers and a free local Ollama option.
+- PWA foundation for adding CheezyT to an iPhone Home Screen.
 
-## Important: free AI vs cloud hosting
+## App builder notes
+The app builder currently creates single-file HTML web apps. It does not compile native iOS IPA files or publish apps to the App Store. Generated previews run in a sandboxed iframe. Downloaded HTML can be opened in a browser or developed further.
 
-**Ollama is free software and does not require a paid API key**, but it runs on a computer/server that has the model installed. It does not run on an iPhone browser, and a free Render web service does not automatically include Ollama.
+## Install on iPhone
+Open the deployed HTTPS site in Safari, tap Share → Add to Home Screen, enable Open as Web App if offered, then tap Add. The Install App button in CheezyT displays these steps on iPhone. This installs CheezyT as a web app, not a native App Store app.
 
-For a phone-only setup, deploy the web app and connect a hosted AI provider. Some providers offer free API quotas, but they have limits and may change. An API key is still required for those providers. Never put an API key in frontend files or commit it to GitHub.
+## AI provider setup
+Ollama is free software and does not require a paid API key, but it must run on a computer/server with the model installed; it does not run inside an iPhone browser. For hosted use, configure these private Render environment variables:
+- `AI_PROVIDER=compatible`
+- `AI_BASE_URL` — provider's OpenAI-compatible API base URL
+- `AI_MODEL` — model identifier supported by that provider
+- `AI_API_KEY` — provider key (keep it private; never commit it)
+
+A provider/model must support streaming for streamed chat. The app-builder expects a JSON response from the configured model. Provider features and free quotas vary.
 
 ## Deploy from an iPhone
-1. Open https://render.com and sign in with GitHub.
-2. Choose **New → Blueprint** and select CheezyGD1/CheezyT.
-3. Review the service and deploy.
-4. In Render's Environment settings, set AI_PROVIDER to compatible, AI_BASE_URL to your provider's OpenAI-compatible API base URL, AI_MODEL to a model supported by that provider, and AI_API_KEY to the private key from that provider.
-5. Open the deployed .onrender.com URL in Safari. Tap Share → Add to Home Screen.
+1. Open Render and sign in with GitHub.
+2. Choose **New → Blueprint** and select `CheezyGD1/CheezyT`.
+3. Review and deploy the service.
+4. Set the AI environment variables above in Render's private Environment settings.
+5. Open the deployed HTTPS URL in Safari.
 
-Free hosting plans can sleep, have resource limits, or change their terms. The first request after sleep may take longer.
+Free hosting plans can sleep and have resource limits. The first request after sleep may take longer.
 
 ## Run locally with free Ollama
-Requires a computer (Windows, macOS or Linux), Python 3.10+, and Ollama:
-~~~bash
+Requires a computer, Python 3.10+, and Ollama:
+```bash
 ollama pull qwen2.5:3b
 ollama serve
 pip install -r backend/requirements.txt
 AI_PROVIDER=ollama AI_BASE_URL=http://127.0.0.1:11434/v1 AI_MODEL=qwen2.5:3b uvicorn backend.app:app --host 127.0.0.1 --port 8000
-~~~
-Open http://127.0.0.1:8000 on that computer. A phone can access it on the same Wi-Fi using the computer's local network address, but the computer and Ollama must remain running.
+```
 
 ## Current limitations
-- MCP connections are not implemented in this version yet; the MCP screen is currently an informational placeholder.
-- No user accounts, cloud conversation history, billing, or multi-user data isolation yet.
-- Before public multi-user use, add authentication, per-user data isolation, rate limits, strict origin controls, and secure MCP approval flows.
-- Do not expose a local Ollama server directly to the public internet.
+- Generated apps are single-file web apps, not native iOS binaries.
+- Generated apps and chats are not synced to a cloud account yet.
+- MCP connection management is still an informational placeholder.
+- Before public multi-user use, add authentication, per-user data isolation, rate limits, and secure MCP approval flows.
+- Never expose a local Ollama server directly to the public internet.
 
 ## Project structure
-- backend/app.py — API and static web server.
-- backend/requirements.txt — Python dependencies.
-- index.html, app.js, styles.css — web app.
-- manifest.webmanifest — installable web-app metadata.
-- render.yaml — Render deployment blueprint.
+- `backend/app.py` — FastAPI chat, streaming, and app-generation endpoints.
+- `backend/requirements.txt` — Python dependencies.
+- `index.html`, `app.js`, `styles.css` — web app.
+- `manifest.webmanifest` — installable web-app metadata.
+- `render.yaml` — Render deployment blueprint.
