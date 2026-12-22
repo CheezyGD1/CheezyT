@@ -53,7 +53,7 @@ def get_ai_client():
 @app.get("/api/health")
 async def health():
     provider = os.getenv("AI_PROVIDER", "ollama").lower()
-    return {"ok": True, "app": "CheezyT", "version": "0.3.0", "provider": provider, "ai_configured": provider == "ollama" or bool(os.getenv("AI_API_KEY")), "app_builder": True, "streaming": True}
+    return {"ok": True, "app": "CheezyT", "version": "0.3.0", "provider": provider, "ai_configured": provider == "ollama" or bool(os.getenv("AI_API_KEY")), "app_builder": True, "streaming": True, "video_creator": True, "video_configured": bool(os.getenv("CLOUDFLARE_ACCOUNT_ID") and os.getenv("CLOUDFLARE_API_TOKEN"))}
 
 @app.post("/api/chat")
 async def chat(body: ChatRequest):
@@ -108,6 +108,74 @@ Build a complete, polished, responsive single-file web app in html. Include all 
         raise
     except Exception as exc:
         raise HTTPException(502, f"App generation failed ({type(exc).__name__}). Try a clearer app description or check the AI model's JSON support.") from exc
+
+
+class VideoBuildRequest(BaseModel):
+    prompt: str = Field(min_length=12, max_length=2000)
+    aspect_ratio: Literal["16:9", "9:16", "1:1"] = "16:9"
+
+# Best-effort per-IP daily cap for the MVP. Durable account-based quotas require
+# persistent storage and authentication before this is exposed to a large audience.
+_video_usage = {}
+_video_usage_lock = __import__("asyncio").Lock()
+
+@app.get("/api/video-quota")
+async def video_quota(request: __import__("fastapi").Request):
+    from datetime import datetime, timezone
+    day = datetime.now(timezone.utc).date().isoformat()
+    client_ip = request.client.host if request.client else "unknown"
+    async with _video_usage_lock:
+        used = _video_usage.get((day, client_ip), 0)
+    return {"limit": 3, "used": used, "remaining": max(0, 3 - used), "resets": "midnight UTC"}
+
+@app.post("/api/create-video")
+async def create_video(body: VideoBuildRequest, request: __import__("fastapi").Request):
+    import httpx
+    from datetime import datetime, timezone
+    account_id = os.getenv("CLOUDFLARE_ACCOUNT_ID", "").strip()
+    api_token = os.getenv("CLOUDFLARE_API_TOKEN", "").strip()
+    if not account_id or not api_token:
+        raise HTTPException(503, "Video generation is not configured. Add CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN to private hosting settings.")
+    day = datetime.now(timezone.utc).date().isoformat()
+    client_ip = request.client.host if request.client else "unknown"
+    key = (day, client_ip)
+    async with _video_usage_lock:
+        used = _video_usage.get(key, 0)
+        if used >= 3:
+            raise HTTPException(429, "You've used all 3 video generations for today. Your allowance resets at midnight UTC.")
+        _video_usage[key] = used + 1
+    endpoint = f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run"
+    payload = {
+        "model": "black-forest-labs/flux-3-video",
+        "input": {
+            "mode": "t2v",
+            "prompt": body.prompt,
+            "resolution": "hd",
+            "duration": 5,
+            "aspect_ratio": body.aspect_ratio,
+            "generate_audio": True,
+        },
+    }
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(300.0, connect=20.0)) as client:
+            response = await client.post(endpoint, headers={"Authorization": f"Bearer {api_token}", "Content-Type": "application/json"}, json=payload)
+        if response.status_code >= 400:
+            async with _video_usage_lock:
+                _video_usage[key] = max(0, _video_usage.get(key, 1) - 1)
+            raise HTTPException(502, f"Cloudflare video generation failed (HTTP {response.status_code}). Check the video provider account and token permissions.")
+        data = response.json()
+        video_url = (data.get("result") or {}).get("video")
+        if not video_url:
+            async with _video_usage_lock:
+                _video_usage[key] = max(0, _video_usage.get(key, 1) - 1)
+            raise HTTPException(502, "The video provider did not return a playable video URL.")
+        return {"video_url": video_url, "model": "black-forest-labs/flux-3-video", "resolution": "HD", "duration": 5, "used": _video_usage.get(key, 1), "remaining": max(0, 3 - _video_usage.get(key, 1)), "url_expires": "about 2 hours; download your video promptly"}
+    except HTTPException:
+        raise
+    except Exception as exc:
+        async with _video_usage_lock:
+            _video_usage[key] = max(0, _video_usage.get(key, 1) - 1)
+        raise HTTPException(502, f"Video generation request failed ({type(exc).__name__}).") from exc
 
 @app.get("/", include_in_schema=False)
 async def home():
