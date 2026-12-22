@@ -137,7 +137,7 @@ async def create_video(body: VideoBuildRequest, request: Request):
     if not account_id or not api_token:
         raise HTTPException(503, "Video generation is not configured. Add CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN to private hosting settings.")
     day = datetime.now(timezone.utc).date().isoformat()
-    client_ip = request.client.host if request.client else "unknown"
+    client_ip = request.headers.get("x-cheezyt-client", "")[:100] or (request.client.host if request.client else "unknown")
     key = (day, client_ip)
     async with _video_usage_lock:
         used = _video_usage.get(key, 0)
