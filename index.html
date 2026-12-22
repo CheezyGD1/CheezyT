@@ -9,7 +9,7 @@
 <body>
 <div id="auth-screen" class="auth-screen hidden">
   <div class="auth-card"><div class="hero-logo">C</div><p class="eyebrow">YOUR AI WORKSPACE</p><h1 id="auth-title">Welcome back</h1><p class="sub">Sign in to keep your conversations synced across devices.</p>
-  <form id="auth-form"><label for="auth-username">Username</label><input id="auth-username" minlength="3" maxlength="24" pattern="[A-Za-z0-9_]+" autocomplete="username" required><label for="auth-password">Password</label><input id="auth-password" type="password" minlength="10" maxlength="128" autocomplete="current-password" required><button class="primary" id="auth-submit" type="submit">Sign in</button></form>
+  <div id="google-signin-wrap" class="google-signin-wrap hidden"><div id="google-signin"></div><p>Or continue with Google</p></div><form id="auth-form"><label for="auth-username">Username</label><input id="auth-username" minlength="3" maxlength="24" pattern="[A-Za-z0-9_]+" autocomplete="username" required><label for="auth-password">Password</label><input id="auth-password" type="password" minlength="10" maxlength="128" autocomplete="current-password" required><button class="primary" id="auth-submit" type="submit">Sign in</button></form>
   <p id="auth-error" class="auth-error" role="alert"></p><button id="auth-toggle" class="text-button" type="button">Create a new account</button><p class="auth-note">Use a unique password. Password reset and email recovery are not available yet.</p></div>
 </div>
 <div class="app">

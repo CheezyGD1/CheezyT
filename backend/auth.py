@@ -6,6 +6,9 @@ from time import monotonic
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError, InvalidHashError
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from starlette.concurrency import run_in_threadpool
+from google.auth.transport.requests import Request as GoogleRequest
+from google.oauth2 import id_token
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -14,6 +17,9 @@ from backend.db import get_db, User
 router = APIRouter(prefix="/api/auth", tags=["Authentication"])
 hasher = PasswordHasher()
 attempts = defaultdict(deque)
+
+class GoogleCredential(BaseModel):
+    credential: str = Field(min_length=100, max_length=10000)
 
 class Credentials(BaseModel):
     username: str = Field(min_length=3, max_length=24, pattern=r"^[A-Za-z0-9_]+$")
@@ -101,3 +107,64 @@ async def me(request: Request, db: Session = Depends(get_db)):
         request.session.clear()
         return {"user": None}
     return {"user": {"id": user.id, "username": user.username}}
+
+
+@router.get("/google/config")
+async def google_config():
+    client_id = os.getenv("GOOGLE_CLIENT_ID", "").strip()
+    return {"enabled": bool(client_id), "client_id": client_id or None}
+
+@router.post("/google")
+async def google_login(body: GoogleCredential, request: Request, db: Session = Depends(get_db)):
+    csrf_check(request)
+    client_id = os.getenv("GOOGLE_CLIENT_ID", "").strip()
+    if not client_id:
+        raise HTTPException(503, "Google sign-in is not configured yet.")
+    rate_limit(request, "google:" + (request.client.host if request.client else "unknown"), 10)
+    try:
+        claims = await run_in_threadpool(
+            id_token.verify_oauth2_token, body.credential, GoogleRequest(), client_id
+        )
+    except Exception:
+        raise HTTPException(401, "Google could not verify this sign-in. Please try again.")
+    subject = claims.get("sub")
+    email = (claims.get("email") or "").strip().lower()
+    if not subject or not email or claims.get("email_verified") is not True:
+        raise HTTPException(401, "Google did not provide a verified email for this account.")
+
+    user = db.scalar(select(User).where(User.google_sub == subject))
+    if user is None:
+        user = db.scalar(select(User).where(User.email == email))
+        if user is not None and user.google_sub not in (None, subject):
+            raise HTTPException(409, "This email is already linked to another Google account.")
+        if user is not None:
+            user.google_sub = subject
+        else:
+            local = re.sub(r"[^a-z0-9_]", "_", email.split("@", 1)[0].lower()).strip("_")
+            base = (local or "googleuser")[:17]
+            username = base
+            while db.scalar(select(User.id).where(User.username == username)):
+                username = f"{base[:17]}_{secrets.token_hex(2)}"
+            user = User(
+                username=username,
+                email=email,
+                google_sub=subject,
+                password_hash=hasher.hash(secrets.token_urlsafe(48)),
+            )
+            db.add(user)
+    elif user.email != email:
+        user.email = email
+
+    try:
+        db.commit()
+        db.refresh(user)
+    except Exception:
+        db.rollback()
+        raise HTTPException(409, "Could not create this CheezyT account. Please try again.")
+    request.session.clear()
+    request.session["user_id"] = user.id
+    request.session["csrf"] = secrets.token_urlsafe(32)
+    return {
+        "user": {"id": user.id, "username": user.username},
+        "csrf_token": request.session["csrf"],
+    }

@@ -92,7 +92,7 @@ async def health():
     provider = os.getenv("AI_PROVIDER", "ollama").lower()
     return {"ok": True, "app": "CheezyT", "version": app.version, "provider": provider,
             "ai_configured": provider == "ollama" or bool(os.getenv("AI_API_KEY")),
-            "database": "configured", "mcp_enabled": os.getenv("MCP_ENABLED", "false").lower() == "true"}
+            "database": "configured", "google_sign_in_configured": bool(os.getenv("GOOGLE_CLIENT_ID")), "mcp_enabled": os.getenv("MCP_ENABLED", "false").lower() == "true"}
 
 @app.get("/api/conversations")
 async def list_conversations(request: Request, db: Session = Depends(get_db)):
