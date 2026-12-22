@@ -6,6 +6,8 @@ CheezyT is a mobile-friendly AI workspace for chat, coding, learning, and creati
 - Responsive dark-purple interface for iPhone and desktop.
 - Chat, coding and homework modes.
 - **Create App** flow: tap the button first, then describe the app; CheezyT generates a self-contained HTML app with interactive UI.
+- **Video Studio**: tap Create Video first, then describe a scene; generates a real 5-second HD video with audio using Cloudflare's FLUX 3 Video model.
+- Three video generations per device per UTC day in the MVP; the quota counter is currently in-memory and resets if the service restarts, so durable account-based limits are still needed.
 - Sandboxed in-page app preview and downloadable HTML project.
 - Streaming chat responses so text appears as the model generates it.
 - Paragraph-based personalization: describe the behavior and communication style you want.
@@ -26,6 +28,13 @@ Ollama is free software and does not require a paid API key, but it must run on 
 - `AI_API_KEY` — provider key (keep it private; never commit it)
 
 A provider/model must support streaming for streamed chat. The app-builder expects a JSON response from the configured model. Provider features and free quotas vary.
+
+## Video generation setup
+Add these private Render environment variables:
+- `CLOUDFLARE_ACCOUNT_ID` — your Cloudflare account ID.
+- `CLOUDFLARE_API_TOKEN` — a private token with permission to call Cloudflare AI. Never put it in frontend code or GitHub.
+
+CheezyT uses `black-forest-labs/flux-3-video` through Cloudflare's AI API. The current default is HD, 5 seconds, with generated audio. Cloudflare's published price is $0.15 per HD video, so three successful videos cost about $0.45. The generated MP4 URL expires after about two hours; save it promptly. This is a paid provider, not free generation. Video creation remains unavailable until the two private Cloudflare variables are configured. See [Cloudflare's FLUX 3 Video documentation](https://developers.cloudflare.com/ai/models/black-forest-labs/flux-3-video/).
 
 ## Deploy from an iPhone
 1. Open Render and sign in with GitHub.
