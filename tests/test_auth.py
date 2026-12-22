@@ -46,3 +46,13 @@ def test_conversations_are_isolated_between_accounts():
     create_account(second_client, "second_" + uuid4().hex[:8])
     response = second_client.get("/api/conversations/" + conversation_id)
     assert response.status_code == 404
+
+
+def test_google_signin_config_endpoint_is_public_and_secret_free():
+    client = TestClient(app)
+    response = client.get("/api/auth/google/config")
+    assert response.status_code == 200
+    data = response.json()
+    assert set(data) == {"enabled", "client_id"}
+    assert isinstance(data["enabled"], bool)
+    assert data["client_id"] is None or isinstance(data["client_id"], str)
